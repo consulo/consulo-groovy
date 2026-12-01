@@ -18,7 +18,7 @@ package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.AccessRule;
+import consulo.application.concurrent.coroutine.WriteLock;
 import consulo.application.ReadAction;
 import consulo.application.WriteAction;
 import consulo.codeEditor.Editor;
@@ -32,7 +32,10 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.language.util.ModuleUtilCore;
 import consulo.module.Module;
 import consulo.project.Project;
+import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.CoroutineScope;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.actions.GroovyTemplates;
@@ -190,16 +193,24 @@ public abstract class CreateClassFix {
                     return;
                 }
 
-                AccessRule.writeAsync(() -> {
-                    FileModificationService.getInstance().preparePsiElementForWrite(resolved);
+                // may ask the user to make the file writable - stays on UI thread, before the write
+                if (!FileModificationService.getInstance().preparePsiElementForWrite(resolved)) {
+                    return;
+                }
 
-                    PsiClass added = (PsiClass)resolved.add(template);
-                    PsiModifierList modifierList = added.getModifierList();
-                    if (modifierList != null) {
-                        modifierList.setModifierProperty(PsiModifier.STATIC, true);
-                    }
-                    IntentionUtils.positionCursor(project, added.getContainingFile(), added);
-                });
+                CoroutineScope.launchAsync(project.coroutineContext(), () -> Coroutine
+                    .first(WriteLock.<Object, PsiClass>apply(ignored -> {
+                        PsiClass added = (PsiClass)resolved.add(template);
+                        PsiModifierList modifierList = added.getModifierList();
+                        if (modifierList != null) {
+                            modifierList.setModifierProperty(PsiModifier.STATIC, true);
+                        }
+                        return added;
+                    }))
+                    .then(UIAction.<PsiClass, Object>apply(added -> {
+                        IntentionUtils.positionCursor(project, added.getContainingFile(), added);
+                        return null;
+                    })));
             }
 
             @Nullable
