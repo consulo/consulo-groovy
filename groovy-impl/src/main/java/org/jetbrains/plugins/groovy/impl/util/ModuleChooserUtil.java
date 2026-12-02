@@ -15,11 +15,12 @@
  */
 package org.jetbrains.plugins.groovy.impl.util;
 
+import consulo.project.ProjectPropertiesComponent;
+
 import com.intellij.java.language.projectRoots.JavaSdkType;
 import consulo.application.AllIcons;
 import consulo.content.bundle.Sdk;
 import consulo.dataContext.DataContext;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.java.language.module.extension.JavaModuleExtension;
 import consulo.language.util.ModuleUtilCore;
 import consulo.module.Module;
@@ -86,13 +87,13 @@ public class ModuleChooserUtil {
 
             @Override
             public PopupStep onChosen(Module selectedValue, boolean finalChoice) {
-                PropertiesComponent.getInstance(selectedValue.getProject()).setValue(GROOVY_LAST_MODULE, selectedValue.getName());
+                ProjectPropertiesComponent.getInstance(selectedValue.getProject()).setValue(GROOVY_LAST_MODULE, selectedValue.getName());
                 callback.accept(selectedValue);
                 return null;
             }
         };
 
-        final String lastModuleName = PropertiesComponent.getInstance(project).getValue(GROOVY_LAST_MODULE);
+        final String lastModuleName = ProjectPropertiesComponent.getInstance(project).getValue(GROOVY_LAST_MODULE);
         if (lastModuleName != null) {
             int defaultOption = ContainerUtil.indexOf(modules, new Condition<Module>() {
                 @Override
