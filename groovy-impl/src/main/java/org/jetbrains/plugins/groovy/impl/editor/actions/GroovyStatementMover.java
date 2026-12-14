@@ -29,7 +29,7 @@ import consulo.language.psi.util.PsiTreeUtil;
 import consulo.project.Project;
 import consulo.util.lang.CharArrayUtil;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.editor.HandlerUtils;
 import org.jetbrains.plugins.groovy.lang.groovydoc.psi.api.GrDocComment;
@@ -121,12 +121,7 @@ public class GroovyStatementMover extends StatementUpDownMover {
       element = PsiTreeUtil.nextVisibleLeaf(element);
     }
 
-    return (GroovyPsiElement)PsiTreeUtil.findFirstParent(element, new Condition<PsiElement>() {
-      @Override
-      public boolean value(PsiElement element11) {
-        return isMoveable(element11);
-      }
-    });
+    return (GroovyPsiElement)PsiTreeUtil.findFirstParent(element, GroovyStatementMover::isMoveable);
   }
 
   private List<LineRange> allRanges(GroovyPsiElement scope, final boolean stmtLevel, final boolean topLevel) {

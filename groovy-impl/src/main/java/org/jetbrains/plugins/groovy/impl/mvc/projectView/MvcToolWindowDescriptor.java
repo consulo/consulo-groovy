@@ -28,7 +28,7 @@ import consulo.project.ui.wm.ToolWindowFactory;
 import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.ui.ex.toolWindow.ToolWindowAnchor;
 import consulo.ui.image.Image;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -40,7 +40,7 @@ import java.util.List;
 /**
  * @author peter
  */
-public abstract class MvcToolWindowDescriptor implements ToolWindowFactory, Condition<Project>, DumbAware {
+public abstract class MvcToolWindowDescriptor implements ToolWindowFactory, Predicate<Project>, DumbAware {
   private final MvcFramework myFramework;
 
   public MvcToolWindowDescriptor(MvcFramework framework) {
@@ -60,7 +60,8 @@ public abstract class MvcToolWindowDescriptor implements ToolWindowFactory, Cond
     view.setup(toolWindow);
   }
 
-  public boolean value(Project project) {
+  @Override
+  public boolean test(Project project) {
     return MvcModuleStructureUtil.hasModulesWithSupport(project, myFramework);
   }
 

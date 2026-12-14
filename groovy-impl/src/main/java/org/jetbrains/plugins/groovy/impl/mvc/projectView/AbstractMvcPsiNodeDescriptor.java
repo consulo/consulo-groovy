@@ -24,7 +24,6 @@ import consulo.project.ui.view.tree.AbstractPsiBasedNode;
 import consulo.navigation.NavigationItem;
 import consulo.module.Module;
 import consulo.application.util.Queryable;
-import consulo.util.lang.function.Condition;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.language.editor.wolfAnalyzer.WolfTheProblemSolver;
 import org.jetbrains.annotations.NonNls;
@@ -137,14 +136,7 @@ public abstract class AbstractMvcPsiNodeDescriptor extends AbstractPsiBasedNode<
 	@Override
 	protected boolean hasProblemFileBeneath()
 	{
-		return WolfTheProblemSolver.getInstance(getProject()).hasProblemFilesBeneath(new Condition<VirtualFile>()
-		{
-			@Override
-			public boolean value(VirtualFile virtualFile)
-			{
-				return contains(virtualFile);
-			}
-		});
+		return WolfTheProblemSolver.getInstance(getProject()).hasProblemFilesBeneath(this::contains);
 	}
 
 	@Override

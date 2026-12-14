@@ -43,7 +43,7 @@ import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.primitive.ints.IntStack;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.Trinity;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.plugins.groovy.codeInspection.utils.ControlFlowUtils;
@@ -1481,9 +1481,9 @@ public class PsiUtil {
 
   public static boolean scopeClassImplementsTrait(@Nonnull final PsiClass trait, @Nonnull final PsiElement place) {
     GrTypeDefinition scopeClass = PsiTreeUtil.getParentOfType(place, GrTypeDefinition.class, true);
-    return scopeClass != null && ContainerUtil.find(scopeClass.getSuperTypes(), new Condition<PsiClassType>() {
+    return scopeClass != null && ContainerUtil.find(scopeClass.getSuperTypes(), new Predicate<PsiClassType>() {
       @Override
-      public boolean value(PsiClassType type) {
+      public boolean test(PsiClassType type) {
         return place.getManager().areElementsEquivalent(type.resolve(), trait);
       }
     }) != null;

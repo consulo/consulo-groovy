@@ -22,7 +22,6 @@ import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.psi.PsiElement;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.Condition;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifierList;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotation;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotationNameValuePair;
@@ -63,14 +62,7 @@ public class AnnotationCollectorChecker extends CustomAnnotationChecker {
     PsiElement parent = annotation.getParent();
     if (parent instanceof GrModifierList) {
       GrAnnotation collector = ContainerUtil.find(((GrModifierList)parent).getRawAnnotations(),
-                                                        new Condition<GrAnnotation>() {
-                                                          @Override
-                                                          public boolean value(GrAnnotation annotation) {
-                                                            return GroovyCommonClassNames.GROOVY_TRANSFORM_ANNOTATION_COLLECTOR.equals(
-                                                              annotation
-                                                                .getQualifiedName());
-                                                          }
-                                                        });
+          a -> GroovyCommonClassNames.GROOVY_TRANSFORM_ANNOTATION_COLLECTOR.equals(a.getQualifiedName()));
       if (collector != null) {
         return true;
       }

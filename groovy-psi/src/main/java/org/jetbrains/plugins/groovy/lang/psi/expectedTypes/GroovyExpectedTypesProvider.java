@@ -23,7 +23,7 @@ import consulo.language.psi.util.PsiTreeUtil;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.codeInspection.utils.ControlFlowUtils;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
@@ -275,9 +275,9 @@ public class GroovyExpectedTypesProvider {
             PsiMethod[] valueAttr = annot.findMethodsByName("value", false);
             if (valueAttr.length > 0) {
               boolean canHaveSimpleExpr = ContainerUtil.find(annot.getMethods(),
-                                                             new Condition<PsiMethod>() {
+                                                             new Predicate<PsiMethod>() {
                                                                @Override
-                                                               public boolean value(PsiMethod method) {
+                                                               public boolean test(PsiMethod method) {
                                                                  return !("value".equals(method.getName()) || method instanceof PsiAnnotationMethod
                                                                    && ((PsiAnnotationMethod)method).getDefaultValue() != null);
                                                                }

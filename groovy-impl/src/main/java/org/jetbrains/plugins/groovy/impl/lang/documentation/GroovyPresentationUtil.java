@@ -19,7 +19,7 @@ import com.intellij.java.language.psi.PsiAnnotation;
 import com.intellij.java.language.psi.PsiSubstitutor;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.util.MethodSignature;
-import consulo.application.util.function.Processor;
+import java.util.function.Predicate;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import consulo.language.psi.search.ReferencesSearch;
@@ -67,8 +67,8 @@ public class GroovyPresentationUtil {
     else {
       builder.append(parameter.getName());
       final Set<String> structural = Collections.synchronizedSet(new LinkedHashSet<String>());
-      ReferencesSearch.search(parameter).forEach(new Processor<PsiReference>() {
-        public boolean process(PsiReference ref) {
+      ReferencesSearch.search(parameter).forEach(new Predicate<PsiReference>() {
+        public boolean test(PsiReference ref) {
           PsiElement parent = ref.getElement().getParent();
           if (parent instanceof GrReferenceExpression) {
 

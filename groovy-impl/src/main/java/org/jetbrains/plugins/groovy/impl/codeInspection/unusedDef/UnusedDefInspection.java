@@ -16,7 +16,7 @@
 package org.jetbrains.plugins.groovy.impl.codeInspection.unusedDef;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.util.function.Processor;
+import java.util.function.Predicate;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyInspectionLocalize;
 import consulo.language.ast.IElementType;
@@ -226,8 +226,8 @@ public class UnusedDefInspection extends GroovyLocalInspectionBase {
                 }
             }
 
-            return ReferencesSearch.search(var, new LocalSearchScope(scope)).forEach(new Processor<PsiReference>() {
-                public boolean process(PsiReference ref) {
+            return ReferencesSearch.search(var, new LocalSearchScope(scope)).forEach(new Predicate<PsiReference>() {
+                public boolean test(PsiReference ref) {
                     return ControlFlowUtils.findControlFlowOwner(ref.getElement()) == scope;
                 }
             });

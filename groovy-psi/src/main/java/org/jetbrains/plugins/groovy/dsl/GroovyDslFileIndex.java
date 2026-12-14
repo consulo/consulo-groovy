@@ -114,7 +114,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
       @Override
       public void contentsChanged(@Nonnull VirtualFileEvent event) {
         VirtualFile file = event.getFile();
-        if (event.isFromRefresh() || !GdslUtil.GDSL_FILTER.value(file) || getStatus(file) != Status.ACTIVE) {
+        if (event.isFromRefresh() || !GdslUtil.GDSL_FILTER.test(file) || getStatus(file) != Status.ACTIVE) {
           return;
         }
         disableFile(file, Status.MODIFIED, null);
@@ -373,7 +373,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
       if (!vfile.isValid()) {
         continue;
       }
-      if (!GdslUtil.GDSL_FILTER.value(vfile)) {
+      if (!GdslUtil.GDSL_FILTER.test(vfile)) {
         LOG.error("Index returned non-gdsl file: " + vfile);
         continue;
       }
@@ -496,7 +496,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
 
     @Override
     public boolean acceptInput(@Nullable Project project, @Nonnull VirtualFile file) {
-      return GdslUtil.GDSL_FILTER.value(file);
+      return GdslUtil.GDSL_FILTER.test(file);
     }
   }
 

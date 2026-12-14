@@ -35,7 +35,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.literals
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.literals.GrStringInjection;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.literals.GrLiteralImpl;
 import org.jetbrains.plugins.groovy.lang.psi.util.GrStringUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import consulo.util.collection.ArrayUtil;
 import consulo.language.util.IncorrectOperationException;
 
@@ -84,10 +84,10 @@ public class StringPartInfo
 		if(literal instanceof GrString)
 		{
 			GrStringInjection[] injections = ((GrString) literal).getInjections();
-			myInjections = ContainerUtil.filter(injections, new Condition<GrStringInjection>()
+			myInjections = ContainerUtil.filter(injections, new Predicate<GrStringInjection>()
 			{
 				@Override
-				public boolean value(GrStringInjection injection)
+				public boolean test(GrStringInjection injection)
 				{
 					return range.contains(injection.getTextRange());
 				}

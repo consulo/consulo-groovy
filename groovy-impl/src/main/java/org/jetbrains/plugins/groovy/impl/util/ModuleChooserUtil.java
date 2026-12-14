@@ -31,14 +31,13 @@ import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.ListPopup;
 import consulo.ui.ex.popup.PopupStep;
 import consulo.util.collection.ContainerUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 public class ModuleChooserUtil {
 
@@ -95,12 +94,7 @@ public class ModuleChooserUtil {
 
         final String lastModuleName = ProjectPropertiesComponent.getInstance(project).getValue(GROOVY_LAST_MODULE);
         if (lastModuleName != null) {
-            int defaultOption = ContainerUtil.indexOf(modules, new Condition<Module>() {
-                @Override
-                public boolean value(Module module) {
-                    return module.getName().equals(lastModuleName);
-                }
-            });
+            int defaultOption = ContainerUtil.indexOf(modules, module -> module.getName().equals(lastModuleName));
             if (defaultOption >= 0) {
                 step.setDefaultOptionIndex(defaultOption);
             }

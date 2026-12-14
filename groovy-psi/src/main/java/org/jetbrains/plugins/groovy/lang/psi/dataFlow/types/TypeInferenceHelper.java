@@ -27,7 +27,7 @@ import consulo.language.psi.util.PsiTreeUtil;
 import consulo.logging.Logger;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.codeInspection.utils.ControlFlowUtils;
 import org.jetbrains.plugins.groovy.lang.lexer.TokenSets;
@@ -546,9 +546,9 @@ public class TypeInferenceHelper {
 
     @Nullable
     private static PsiElement findDependencyScope(@Nullable PsiElement element) {
-      return PsiTreeUtil.findFirstParent(element, new Condition<PsiElement>() {
+      return PsiTreeUtil.findFirstParent(element, new Predicate<PsiElement>() {
         @Override
-        public boolean value(PsiElement element) {
+        public boolean test(PsiElement element) {
           return org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil.isExpressionStatement(element) || !
             (element.getParent() instanceof GrExpression);
         }

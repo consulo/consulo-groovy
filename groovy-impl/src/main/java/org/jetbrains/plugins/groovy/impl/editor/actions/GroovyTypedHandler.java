@@ -28,11 +28,12 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.project.Project;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import consulo.virtualFileSystem.fileType.FileType;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
+
 
 /**
  * @author peter
@@ -59,27 +60,23 @@ public class GroovyTypedHandler extends TypedHandlerDelegate {
     }
 
     if (c == '@' && file instanceof GroovyFile) {
-      autoPopupMemberLookup(project, editor, new Condition<PsiFile>() {
-        public boolean value(PsiFile file) {
-          int offset = editor.getCaretModel().getOffset();
+      autoPopupMemberLookup(project, editor, f -> {
+        int offset = editor.getCaretModel().getOffset();
 
-          PsiElement lastElement = file.findElementAt(offset - 1);
-          if (lastElement == null) return false;
+        PsiElement lastElement = f.findElementAt(offset - 1);
+        if (lastElement == null) return false;
 
-          PsiElement prevSibling = PsiTreeUtil.prevVisibleLeaf(lastElement);
-          return prevSibling != null && ".".equals(prevSibling.getText());
-        }
+        PsiElement prevSibling = PsiTreeUtil.prevVisibleLeaf(lastElement);
+        return prevSibling != null && ".".equals(prevSibling.getText());
       });
     }
 
     if (c == '&' && file instanceof GroovyFile) {
-      autoPopupMemberLookup(project, editor, new Condition<PsiFile>() {
-        public boolean value(PsiFile file) {
-          int offset = editor.getCaretModel().getOffset();
+      autoPopupMemberLookup(project, editor, f -> {
+        int offset = editor.getCaretModel().getOffset();
 
-          PsiElement lastElement = file.findElementAt(offset - 1);
-          return lastElement != null && ".&".equals(lastElement.getText());
-        }
+        PsiElement lastElement = f.findElementAt(offset - 1);
+        return lastElement != null && ".&".equals(lastElement.getText());
       });
     }
 
@@ -87,7 +84,7 @@ public class GroovyTypedHandler extends TypedHandlerDelegate {
     return Result.CONTINUE;
   }
 
-  private static void autoPopupMemberLookup(Project project, Editor editor, Condition<PsiFile> condition) {
+  private static void autoPopupMemberLookup(Project project, Editor editor, Predicate<PsiFile> condition) {
     AutoPopupController.getInstance(project).autoPopupMemberLookup(editor, condition);
   }
 

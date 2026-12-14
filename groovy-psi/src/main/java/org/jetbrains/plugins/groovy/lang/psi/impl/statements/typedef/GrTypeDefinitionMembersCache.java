@@ -26,7 +26,7 @@ import consulo.language.psi.PsiModificationTracker;
 import consulo.language.psi.util.LanguageCachedValueUtil;
 import consulo.logging.Logger;
 import consulo.util.collection.ContainerUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifierFlags;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrField;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrImplementsClause;
@@ -52,9 +52,9 @@ import java.util.*;
 public class GrTypeDefinitionMembersCache {
   private static final Logger LOG = Logger.getInstance(GrTypeDefinitionMembersCache.class);
 
-  private static final Condition<PsiMethod> CONSTRUCTOR_CONDITION = new Condition<PsiMethod>() {
+  private static final Predicate<PsiMethod> CONSTRUCTOR_CONDITION = new Predicate<PsiMethod>() {
     @Override
-    public boolean value(PsiMethod method) {
+    public boolean test(PsiMethod method) {
       return method.isConstructor();
     }
   };

@@ -55,7 +55,7 @@ public class GroovyDslAnnotator implements Annotator, DumbAware {
         }
 
         VirtualFile vfile = groovyFile.getVirtualFile();
-        if (!GdslUtil.GDSL_FILTER.value(vfile)) {
+        if (!GdslUtil.GDSL_FILTER.test(vfile)) {
             return;
         }
 

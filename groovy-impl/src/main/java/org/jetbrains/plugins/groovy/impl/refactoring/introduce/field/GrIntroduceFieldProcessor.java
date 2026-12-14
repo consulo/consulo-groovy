@@ -27,7 +27,6 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
-import consulo.util.lang.function.Condition;
 import org.jetbrains.plugins.groovy.impl.codeStyle.GrReferenceAdjuster;
 import org.jetbrains.plugins.groovy.lang.psi.GrQualifiedReference;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
@@ -353,12 +352,7 @@ public class GrIntroduceFieldProcessor {
 
   @Nullable
   private PsiElement findAnchorForAssignment(final GrCodeBlock block) {
-    List<PsiElement> elements = ContainerUtil.findAll(myContext.getOccurrences(), new Condition<PsiElement>() {
-      @Override
-      public boolean value(PsiElement element) {
-        return PsiTreeUtil.isAncestor(block, element, true);
-      }
-    });
+    List<PsiElement> elements = ContainerUtil.findAll(myContext.getOccurrences(), element -> PsiTreeUtil.isAncestor(block, element, true));
     if (elements.isEmpty()) {
       return null;
     }

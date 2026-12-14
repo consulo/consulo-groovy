@@ -5,7 +5,7 @@ import com.intellij.codeInsight.completion.impl.CamelHumpMatcher;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.codeInsight.lookup.LookupManager;
 import consulo.ide.impl.idea.codeInsight.lookup.impl.LookupImpl;
-import com.intellij.openapi.util.Condition;
+import java.util.function.Predicate;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.java.language.psi.PsiMember;
 import com.intellij.java.language.psi.PsiPackage;
@@ -49,9 +49,9 @@ public abstract class CompletionTestBase extends JavaCodeInsightFixtureTestCase 
       if (lookup != null) {
         List<LookupElement> items = lookup.getItems();
         if (!addReferenceVariants()) {
-          items = ContainerUtil.findAll(items, new Condition<LookupElement>() {
+          items = ContainerUtil.findAll(items, new Predicate<LookupElement>() {
             @Override
-            public boolean value(LookupElement lookupElement) {
+            public boolean test(LookupElement lookupElement) {
               final Object o = lookupElement.getObject();
               return !(o instanceof PsiMember) && !(o instanceof GrVariable) && !(o instanceof GroovyResolveResult) && !(o instanceof PsiPackage);
             }

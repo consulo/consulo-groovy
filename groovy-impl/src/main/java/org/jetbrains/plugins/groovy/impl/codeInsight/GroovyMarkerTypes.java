@@ -427,7 +427,7 @@ public class GroovyMarkerTypes {
             for (PsiMethod method : ReadAction.compute(() -> PsiImplUtil.getMethodOrReflectedMethods(myMethod))) {
                 OverridingMethodsSearch.search(method, true).forEach(new CommonProcessors.CollectProcessor<>() {
                     @Override
-                    public boolean process(PsiMethod psiMethod) {
+                    public boolean test(PsiMethod psiMethod) {
                         PsiElement target =
                             ReadAction.compute(() -> com.intellij.java.language.impl.psi.impl.PsiImplUtil.handleMirror(psiMethod));
                         if (target instanceof PsiMethod targetMethod && !updateElement(targetMethod)) {
