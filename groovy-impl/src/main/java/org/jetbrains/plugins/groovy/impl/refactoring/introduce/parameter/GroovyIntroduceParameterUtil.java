@@ -23,7 +23,7 @@ import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import com.intellij.java.language.psi.util.InheritanceUtil;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.application.util.function.Processor;
+import java.util.function.Predicate;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;

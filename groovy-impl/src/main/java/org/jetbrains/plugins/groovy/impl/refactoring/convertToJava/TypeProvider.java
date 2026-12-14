@@ -17,7 +17,7 @@ package org.jetbrains.plugins.groovy.impl.refactoring.convertToJava;
 
 import com.intellij.java.indexing.search.searches.MethodReferencesSearch;
 import com.intellij.java.language.psi.*;
-import consulo.application.util.function.Processor;
+import java.util.function.Predicate;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiReference;
@@ -128,9 +128,9 @@ public class TypeProvider {
 
     if (paramInds.size() > 0) {
       final GrClosureSignature signature = GrClosureSignatureUtil.createSignature(method, PsiSubstitutor.EMPTY);
-      MethodReferencesSearch.search(method, true).forEach(new Processor<PsiReference>() {
+      MethodReferencesSearch.search(method, true).forEach(new Predicate<PsiReference>() {
         @Override
-        public boolean process(PsiReference psiReference) {
+        public boolean test(PsiReference psiReference) {
           PsiElement element = psiReference.getElement();
           final PsiManager manager = element.getManager();
           final GlobalSearchScope resolveScope = element.getResolveScope();

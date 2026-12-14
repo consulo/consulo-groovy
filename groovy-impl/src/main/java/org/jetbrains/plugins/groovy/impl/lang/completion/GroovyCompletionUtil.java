@@ -51,7 +51,7 @@ import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.CharArrayUtil;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import consulo.util.lang.function.Conditions;
 import org.jetbrains.annotations.NonNls;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
@@ -424,12 +424,7 @@ public class GroovyCompletionUtil {
     GroovyResolveResult[] constructors = ResolveUtil.getAllClassConstructors(clazz, PsiSubstitutor.EMPTY, null, place);
 
 
-    boolean hasSetters = ContainerUtil.find(clazz.getAllMethods(), new Condition<PsiMethod>() {
-      @Override
-      public boolean value(PsiMethod method) {
-        return GroovyPropertyUtils.isSimplePropertySetter(method);
-      }
-    }) != null;
+    boolean hasSetters = ContainerUtil.find(clazz.getAllMethods(), method -> GroovyPropertyUtils.isSimplePropertySetter(method)) != null;
 
     boolean hasParameters = false;
     boolean hasAccessibleConstructors = false;

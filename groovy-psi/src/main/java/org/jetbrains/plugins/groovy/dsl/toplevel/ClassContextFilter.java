@@ -25,7 +25,7 @@ import consulo.language.util.ProcessingContext;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import org.jetbrains.plugins.groovy.dsl.GroovyClassDescriptor;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.ClassUtil;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.TypesUtil;
@@ -37,9 +37,9 @@ import java.util.Map;
  */
 public class ClassContextFilter implements ContextFilter
 {
-	private final Condition<Pair<PsiType, PsiFile>> myPattern;
+	private final Predicate<Pair<PsiType, PsiFile>> myPattern;
 
-	public ClassContextFilter(Condition<Pair<PsiType, PsiFile>> pattern)
+	public ClassContextFilter(Predicate<Pair<PsiType, PsiFile>> pattern)
 	{
 		myPattern = pattern;
 	}
@@ -48,15 +48,15 @@ public class ClassContextFilter implements ContextFilter
 	public boolean isApplicable(GroovyClassDescriptor descriptor, ProcessingContext ctx)
 	{
 		PsiFile place = descriptor.getPlaceFile();
-		return myPattern.value(Pair.create(ClassUtil.findPsiType(descriptor, ctx), place));
+		return myPattern.test(Pair.create(ClassUtil.findPsiType(descriptor, ctx), place));
 	}
 
 	public static ClassContextFilter fromClassPattern(final ElementPattern pattern)
 	{
-		return new ClassContextFilter(new Condition<Pair<PsiType, PsiFile>>()
+		return new ClassContextFilter(new Predicate<Pair<PsiType, PsiFile>>()
 		{
 			@Override
-			public boolean value(Pair<PsiType, PsiFile> pair)
+			public boolean test(Pair<PsiType, PsiFile> pair)
 			{
 				PsiType type = pair.first;
 				return type instanceof PsiClassType ? pattern.accepts(((PsiClassType) type).resolve()) : false;
@@ -66,10 +66,10 @@ public class ClassContextFilter implements ContextFilter
 
 	public static ClassContextFilter subtypeOf(final String typeText)
 	{
-		return new ClassContextFilter(new Condition<Pair<PsiType, PsiFile>>()
+		return new ClassContextFilter(new Predicate<Pair<PsiType, PsiFile>>()
 		{
 			@Override
-			public boolean value(Pair<PsiType, PsiFile> p)
+			public boolean test(Pair<PsiType, PsiFile> p)
 			{
 				return isSubtype(p.first, p.second, typeText);
 			}

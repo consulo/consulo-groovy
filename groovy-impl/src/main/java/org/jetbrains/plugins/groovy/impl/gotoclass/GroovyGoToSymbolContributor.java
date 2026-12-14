@@ -16,7 +16,7 @@
 package org.jetbrains.plugins.groovy.impl.gotoclass;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.util.function.Processor;
+import java.util.function.Predicate;
 import consulo.content.scope.SearchScope;
 import consulo.ide.navigation.GotoSymbolContributor;
 import consulo.language.psi.scope.GlobalSearchScope;
@@ -36,13 +36,14 @@ import org.jetbrains.plugins.groovy.lang.psi.stubs.index.GrMethodNameIndex;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
+
 /**
  * @author ilyas
  */
 @ExtensionImpl
 public class GroovyGoToSymbolContributor implements GotoSymbolContributor {
   @Override
-  public void processNames(@Nonnull Processor<String> processor, @Nonnull SearchScope scope, @Nullable IdFilter filter) {
+  public void processNames(@Nonnull Predicate<String> processor, @Nonnull SearchScope scope, @Nullable IdFilter filter) {
     StubIndex index = StubIndex.getInstance();
     if (!index.processAllKeys(GrFieldNameIndex.KEY, processor, (ProjectAwareSearchScope)scope, filter)) return;
     if (!index.processAllKeys(GrMethodNameIndex.KEY, processor, (ProjectAwareSearchScope)scope, filter)) return;
@@ -51,7 +52,7 @@ public class GroovyGoToSymbolContributor implements GotoSymbolContributor {
 
   @Override
   public void processElementsWithName(@Nonnull String name,
-                                      @Nonnull Processor<NavigationItem> processor,
+                                      @Nonnull Predicate<NavigationItem> processor,
                                       @Nonnull FindSymbolParameters parameters) {
     StubIndex index = StubIndex.getInstance();
     Project project = parameters.getProject();

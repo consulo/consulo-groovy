@@ -30,7 +30,7 @@ import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import org.jetbrains.annotations.NonNls;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
@@ -113,9 +113,9 @@ public class GrTraitType extends PsiClassType {
 
   @Override
   public boolean isValid() {
-    return myExprType.isValid() && ContainerUtil.find(myTraitTypes, new Condition<PsiClassType>() {
+    return myExprType.isValid() && ContainerUtil.find(myTraitTypes, new Predicate<PsiClassType>() {
       @Override
-      public boolean value(PsiClassType type) {
+      public boolean test(PsiClassType type) {
         return !type.isValid();
       }
     }) == null;

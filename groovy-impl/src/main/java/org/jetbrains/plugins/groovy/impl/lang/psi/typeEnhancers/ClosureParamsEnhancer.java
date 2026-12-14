@@ -22,7 +22,6 @@ import consulo.language.psi.PsiMirrorElement;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.Condition;
 import org.jetbrains.plugins.groovy.config.GroovyConfigUtils;
 import org.jetbrains.plugins.groovy.lang.psi.api.GroovyResolveResult;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.arguments.GrArgumentList;
@@ -78,12 +77,7 @@ public class ClosureParamsEnhancer extends AbstractClosureParameterEnhancer {
     }
 
     final GrParameter[] parameters = closure.getAllParameters();
-    return ContainerUtil.findAll(expectedSignatures, new Condition<PsiType[]>() {
-      @Override
-      public boolean value(PsiType[] types) {
-        return types.length == parameters.length;
-      }
-    });
+    return ContainerUtil.findAll(expectedSignatures, types -> types.length == parameters.length);
   }
 
   private static List<PsiType[]> inferExpectedSignatures(@Nonnull GroovyResolveResult variant,
@@ -125,12 +119,7 @@ public class ClosureParamsEnhancer extends AbstractClosureParameterEnhancer {
   }
 
   private static boolean containsParametersWithDeclaredType(GrParameter[] parameters) {
-    return ContainerUtil.find(parameters, new Condition<GrParameter>() {
-      @Override
-      public boolean value(GrParameter parameter) {
-        return parameter.getDeclaredType() != null;
-      }
-    }) != null;
+    return ContainerUtil.find(parameters, parameter -> parameter.getDeclaredType() != null) != null;
   }
 
   @Nullable

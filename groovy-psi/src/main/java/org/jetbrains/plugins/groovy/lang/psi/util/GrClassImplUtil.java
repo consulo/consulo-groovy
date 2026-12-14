@@ -37,7 +37,7 @@ import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import org.jetbrains.annotations.NonNls;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifierList;
@@ -73,9 +73,9 @@ import java.util.*;
 public class GrClassImplUtil {
   private static final Logger LOG = Logger.getInstance(GrClassImplUtil.class);
 
-  private static final Condition<PsiClassType> IS_GROOVY_OBJECT = new Condition<PsiClassType>() {
+  private static final Predicate<PsiClassType> IS_GROOVY_OBJECT = new Predicate<PsiClassType>() {
     @Override
-    public boolean value(PsiClassType psiClassType) {
+    public boolean test(PsiClassType psiClassType) {
       return TypesUtil.isClassType(psiClassType, GroovyCommonClassNames.DEFAULT_BASE_CLASS_NAME);
     }
   };

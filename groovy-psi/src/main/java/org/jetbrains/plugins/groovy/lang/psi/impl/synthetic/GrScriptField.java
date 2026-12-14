@@ -21,7 +21,7 @@ import consulo.application.util.RecursionManager;
 import consulo.application.util.function.Computable;
 import consulo.language.psi.util.LanguageCachedValueUtil;
 import consulo.util.collection.ContainerUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyRecursiveElementVisitor;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotation;
@@ -79,9 +79,9 @@ public class GrScriptField extends GrLightField {
     GroovyScriptClass script = (GroovyScriptClass)((GroovyFile)original.getContainingFile()).getScriptClass();
     assert script != null;
 
-    GrScriptField result = ContainerUtil.find(getScriptFields(script), new Condition<GrScriptField>() {
+    GrScriptField result = ContainerUtil.find(getScriptFields(script), new Predicate<GrScriptField>() {
       @Override
-      public boolean value(GrScriptField field) {
+      public boolean test(GrScriptField field) {
         return field.getNavigationElement() == original;
       }
     });

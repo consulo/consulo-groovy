@@ -35,7 +35,7 @@ import consulo.language.util.ProcessingContext;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.EmptyRunnable;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import consulo.util.lang.function.PairConsumer;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyBundle;
@@ -193,14 +193,7 @@ public class GrMainCompletionProvider implements CompletionProvider {
         for (JavaPsiClassReferenceElement element : JavaClassNameCompletionContributor.createClassLookupItems(psiClass,
                                                                                                               afterNew,
                                                                                                               new GroovyClassNameInsertHandler(),
-                                                                                                              new Condition<PsiClass>() {
-                                                                                                                @Override
-                                                                                                                public boolean value(
-                                                                                                                  PsiClass psiClass) {
-                                                                                                                  return !inheritors.alreadyProcessed(
-                                                                                                                    psiClass);
-                                                                                                                }
-                                                                                                              })) {
+            c -> !inheritors.alreadyProcessed(c))) {
           consumer.accept(element);
         }
       }

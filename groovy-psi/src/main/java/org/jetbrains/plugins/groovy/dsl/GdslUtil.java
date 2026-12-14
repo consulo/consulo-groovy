@@ -17,13 +17,13 @@ package org.jetbrains.plugins.groovy.dsl;
 
 import consulo.util.dataholder.Key;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.Condition;
+import java.util.function.Predicate;
 import consulo.virtualFileSystem.VirtualFile;
 
 public class GdslUtil {
   public static final Key<GroovyClassDescriptor> INITIAL_CONTEXT = Key.create("gdsl.initialContext");
 
-  public static final Condition<VirtualFile> GDSL_FILTER =
+  public static final Predicate<VirtualFile> GDSL_FILTER =
     file -> file != null && !file.isDirectory() && StringUtil.endsWith(file.getNameSequence(), ".gdsl");
   static volatile boolean ourGdslStopped = false;
 
