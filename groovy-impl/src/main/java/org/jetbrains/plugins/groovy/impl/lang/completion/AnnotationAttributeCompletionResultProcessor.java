@@ -18,66 +18,62 @@ package org.jetbrains.plugins.groovy.impl.lang.completion;
 import com.intellij.java.language.psi.PsiAnnotation;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiMethod;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.matcher.PrefixMatcher;
 import consulo.language.editor.completion.lookup.LookupElement;
-import consulo.language.psi.PsiElement;
-import consulo.util.collection.ContainerUtil;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotation;
-import org.jetbrains.plugins.groovy.lang.psi.api.types.GrCodeReferenceElement;
 import org.jetbrains.plugins.groovy.lang.psi.impl.GroovyResolveResultImpl;
 import org.jetbrains.plugins.groovy.lang.psi.impl.auxiliary.modifiers.GrAnnotationCollector;
 
-import jakarta.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * Created by Max Medvedev on 14/05/14
+ * @author Max Medvedev
+ * @since 2014-05-14
  */
 public class AnnotationAttributeCompletionResultProcessor {
-  private final GrAnnotation myAnnotation;
+    private final GrAnnotation myAnnotation;
 
-  public AnnotationAttributeCompletionResultProcessor(@Nonnull GrAnnotation annotation) {
-    myAnnotation = annotation;
-  }
-
-  public void process(@Nonnull Consumer<LookupElement> consumer, @Nonnull PrefixMatcher matcher) {
-    GrCodeReferenceElement ref = myAnnotation.getClassReference();
-    PsiElement resolved = ref.resolve();
-
-    if (resolved instanceof PsiClass) {
-      PsiAnnotation annotationCollector = GrAnnotationCollector.findAnnotationCollector((PsiClass)resolved);
-
-      if (annotationCollector != null) {
-        ArrayList<GrAnnotation> annotations = ContainerUtil.newArrayList();
-        GrAnnotationCollector.collectAnnotations(annotations, myAnnotation, annotationCollector);
-
-        Set<String> usedNames = new HashSet<>();
-        for (GrAnnotation annotation : annotations) {
-          PsiElement resolvedAliased = annotation.getClassReference().resolve();
-          if (resolvedAliased instanceof PsiClass && ((PsiClass)resolvedAliased).isAnnotationType()) {
-            for (PsiMethod method : ((PsiClass)resolvedAliased).getMethods()) {
-              if (usedNames.add(method.getName())) {
-                for (LookupElement element : GroovyCompletionUtil
-                  .createLookupElements(new GroovyResolveResultImpl(method, true), false, matcher, null)) {
-                  consumer.accept(element);
-                }
-              }
-            }
-          }
-        }
-      }
-      else if (((PsiClass)resolved).isAnnotationType()) {
-        for (PsiMethod method : ((PsiClass)resolved).getMethods()) {
-          for (LookupElement element : GroovyCompletionUtil
-            .createLookupElements(new GroovyResolveResultImpl(method, true), false, matcher, null)) {
-            consumer.accept(element);
-          }
-        }
-      }
+    public AnnotationAttributeCompletionResultProcessor(@Nonnull GrAnnotation annotation) {
+        myAnnotation = annotation;
     }
-  }
 
+    @RequiredReadAction
+    public void process(@Nonnull Consumer<LookupElement> consumer, @Nonnull PrefixMatcher matcher) {
+        if (myAnnotation.getClassReference().resolve() instanceof PsiClass annoClass) {
+            PsiAnnotation annotationCollector = GrAnnotationCollector.findAnnotationCollector(annoClass);
+
+            if (annotationCollector != null) {
+                List<GrAnnotation> annotations = new ArrayList<>();
+                GrAnnotationCollector.collectAnnotations(annotations, myAnnotation, annotationCollector);
+
+                Set<String> usedNames = new HashSet<>();
+                for (GrAnnotation annotation : annotations) {
+                    if (annotation.getClassReference().resolve() instanceof PsiClass aliasedClass && aliasedClass.isAnnotationType()) {
+                        for (PsiMethod method : aliasedClass.getMethods()) {
+                            if (usedNames.add(method.getName())) {
+                                for (LookupElement element : GroovyCompletionUtil
+                                    .createLookupElements(new GroovyResolveResultImpl(method, true), false, matcher, null)) {
+                                    consumer.accept(element);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else if (annoClass.isAnnotationType()) {
+                for (PsiMethod method : annoClass.getMethods()) {
+                    for (LookupElement element : GroovyCompletionUtil
+                        .createLookupElements(new GroovyResolveResultImpl(method, true), false, matcher, null)) {
+                        consumer.accept(element);
+                    }
+                }
+            }
+        }
+    }
 }

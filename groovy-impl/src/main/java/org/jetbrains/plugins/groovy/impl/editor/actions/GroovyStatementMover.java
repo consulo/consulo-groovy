@@ -13,9 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.jetbrains.plugins.groovy.impl.editor.actions;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
@@ -29,8 +29,7 @@ import consulo.language.psi.util.PsiTreeUtil;
 import consulo.project.Project;
 import consulo.util.lang.CharArrayUtil;
 import consulo.util.lang.StringUtil;
-import java.util.function.Predicate;
-import jakarta.annotation.Nullable;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.impl.editor.HandlerUtils;
 import org.jetbrains.plugins.groovy.lang.groovydoc.psi.api.GrDocComment;
 import org.jetbrains.plugins.groovy.lang.groovydoc.psi.api.GrDocCommentOwner;
@@ -48,8 +47,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMe
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
 import org.jetbrains.plugins.groovy.lang.psi.api.toplevel.GrTopStatement;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
-
-import jakarta.annotation.Nonnull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,8 +57,8 @@ import java.util.List;
  */
 @ExtensionImpl
 public class GroovyStatementMover extends StatementUpDownMover {
-
   @Override
+  @RequiredReadAction
   public boolean checkAvailable(@Nonnull Editor editor, @Nonnull PsiFile file, @Nonnull MoveInfo info, boolean down) {
     Project project = file.getProject();
     if (!HandlerUtils.canBeInvoked(editor, project) || !(file instanceof GroovyFileBase)) return false;
@@ -106,8 +104,8 @@ public class GroovyStatementMover extends StatementUpDownMover {
     return true;
   }
 
-  @Nullable
-  private static GroovyPsiElement getElementToMove(GroovyFileBase file, int offset) {
+  @RequiredReadAction
+  private static @Nullable GroovyPsiElement getElementToMove(GroovyFileBase file, int offset) {
     offset = CharArrayUtil.shiftForward(file.getText(), offset, " \t");
     PsiElement element = file.findElementAt(offset);
     GrDocComment docComment = PsiTreeUtil.getParentOfType(element, GrDocComment.class);
@@ -125,7 +123,7 @@ public class GroovyStatementMover extends StatementUpDownMover {
   }
 
   private List<LineRange> allRanges(GroovyPsiElement scope, final boolean stmtLevel, final boolean topLevel) {
-    final ArrayList<LineRange> result = new ArrayList<LineRange>();
+    List<LineRange> result = new ArrayList<>();
     scope.accept(new PsiRecursiveElementVisitor() {
       int lastStart = -1;
 
@@ -207,6 +205,7 @@ public class GroovyStatementMover extends StatementUpDownMover {
     return result;
   }
 
+  @RequiredReadAction
   private static boolean nlsAfter(@Nullable PsiElement element) {
     if (element == null) return false;
 
@@ -225,7 +224,6 @@ public class GroovyStatementMover extends StatementUpDownMover {
       if (!(sibling instanceof PsiComment) && !StringUtil.isEmptyOrSpaces(text) && !text.equals(";")) {
         return false;
       }
-
     }
   }
 
@@ -242,15 +240,13 @@ public class GroovyStatementMover extends StatementUpDownMover {
   }
 
   private static LineRange getLineRange(GroovyPsiElement pivot) {
-    if (pivot instanceof GrDocCommentOwner) {
-      GrDocComment comment = ((GrDocCommentOwner)pivot).getDocComment();
+    if (pivot instanceof GrDocCommentOwner docCommentOwner) {
+      GrDocComment comment = docCommentOwner.getDocComment();
       if (comment != null) {
         return new LineRange(comment, pivot);
       }
     }
 
-
     return new LineRange(pivot);
   }
-
 }

@@ -39,7 +39,6 @@ import consulo.ui.ex.awt.tree.table.ListTreeTableModelOnColumns;
 import consulo.ui.ex.awt.tree.table.TreeTable;
 import consulo.ui.image.Image;
 import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.JetgroovyIcons;
 import org.jetbrains.plugins.groovy.impl.annotator.intentions.QuickfixUtil;
@@ -120,7 +119,7 @@ public class GrDynamicImplicitMethod extends GrLightMethodBuilder implements GrD
     @Override
     public GrDynamicImplicitMethod copy() {
         return new GrDynamicImplicitMethod(myManager, getName(), getContainingClassName(),
-            hasModifierProperty(PsiModifier.STATIC), ContainerUtil.newArrayList(myParamInfos), myReturnType
+            hasModifierProperty(PsiModifier.STATIC), new ArrayList<>(myParamInfos), myReturnType
         );
     }
 

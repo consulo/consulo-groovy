@@ -21,7 +21,6 @@ import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
-import consulo.application.ApplicationManager;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.CachedValue;
 import consulo.application.util.CachedValueProvider;
@@ -98,7 +97,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
                                                                            4,
                                                                            1,
                                                                            TimeUnit.SECONDS,
-                                                                           new LinkedBlockingQueue<Runnable>(),
+                                                                           new LinkedBlockingQueue<>(),
                                                                            ConcurrencyUtil.newNamedThreadFactory("Groovy DSL File Index " +
                                                                                                                    "Executor"));
 
@@ -166,8 +165,8 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
     return getStatus(file) == Status.ACTIVE;
   }
 
-  public static void activate(VirtualFile vfile) {
-    setStatusAndError(vfile, Status.ACTIVE, null);
+  public static void activate(VirtualFile vFile) {
+    setStatusAndError(vFile, Status.ACTIVE, null);
     clearScriptCache();
   }
 
@@ -177,27 +176,27 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
   }
 
   private static void clearScriptCache() {
-    Application app = ApplicationManager.getApplication();
-    app.invokeLater(new Runnable() {
-      @Override
-      public void run() {
+    Application app = Application.get();
+    app.invokeLater(
+      () -> {
         for (Project project : ProjectManager.getInstance().getOpenProjects()) {
           project.putUserData(SCRIPTS_CACHE, null);
           PsiModificationTracker.getInstance(project).incCounter();
         }
-      }
-    }, app.getDisposed());
+      },
+      app.getDisposed()
+    );
   }
 
-  public static void disableFile(@Nonnull VirtualFile vfile, @Nonnull Status status, @Nullable String error) {
+  public static void disableFile(@Nonnull VirtualFile vFile, @Nonnull Status status, @Nullable String error) {
     assert status != Status.ACTIVE;
-    setStatusAndError(vfile, status, error);
-    vfile.putUserData(CACHED_EXECUTOR, null);
+    setStatusAndError(vFile, status, error);
+    vFile.putUserData(CACHED_EXECUTOR, null);
     clearScriptCache();
   }
 
-  private static void setStatusAndError(@Nonnull VirtualFile vfile, @Nonnull Status status, @Nullable String error) {
-    DslActivationStatus.Entry entry = DslActivationStatus.getInstance().getGdslFileInfoOrCreate(vfile);
+  private static void setStatusAndError(@Nonnull VirtualFile vFile, @Nonnull Status status, @Nullable String error) {
+    DslActivationStatus.Entry entry = DslActivationStatus.getInstance().getGdslFileInfoOrCreate(vFile);
     entry.status = status;
     entry.error = error;
   }
@@ -205,7 +204,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
   @Nullable
   private static GroovyDslExecutor getCachedExecutor(@Nonnull VirtualFile file, long stamp) {
     Pair<GroovyDslExecutor, Long> pair = file.getUserData(CACHED_EXECUTOR);
-    if (pair == null || pair.second.longValue() != stamp) {
+    if (pair == null || pair.second != stamp) {
       return null;
     }
     return pair.first;
@@ -224,7 +223,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
     String filePath = virtualFile.getPath();
 
 
-    List<Trinity<String, String, GroovyDslScript>> supers = ContainerUtil.newArrayList();
+    List<Trinity<String, String, GroovyDslScript>> supers = new ArrayList<>();
     Project project = scriptFile.getProject();
     for (GroovyDslScript script : getDslScripts(project)) {
       MultiMap staticInfo = script.getStaticInfo();
@@ -293,7 +292,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
       return true;
     }
 
-    String qname = psiType.getCanonicalText();
+    String qName = psiType.getCanonicalText();
 
     PsiFile placeFile = place.getContainingFile().getOriginalFile();
 
@@ -313,7 +312,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
     };
 
     for (GroovyDslScript script : getDslScripts(place.getProject())) {
-      if (!script.processExecutor(nameChecker, psiType, place, placeFile, qname, state)) {
+      if (!script.processExecutor(nameChecker, psiType, place, placeFile, qName, state)) {
         return false;
       }
     }
@@ -337,14 +336,14 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
   }
 
   private static List<VirtualFile> getGdslFiles(Project project) {
-    List<VirtualFile> result = ContainerUtil.newArrayList();
+    List<VirtualFile> result = new ArrayList<>();
     result.addAll(getBundledGdslFiles());
     result.addAll(getProjectGdslFiles(project));
     return result;
   }
 
   private static List<VirtualFile> getBundledGdslFiles() {
-    List<VirtualFile> result = ContainerUtil.newArrayList();
+    List<VirtualFile> result = new ArrayList<>();
     for (File file : getBundledScriptFolders()) {
       if (file.exists()) {
         File[] children = file.listFiles();
@@ -354,8 +353,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
             if (fileName.endsWith(".gdsl")) {
               String path = FileUtil.toSystemIndependentName(child.getPath());
               String url = VirtualFileManager.constructUrl(URLUtil.FILE_PROTOCOL, path);
-              ContainerUtil.addIfNotNull(result, VirtualFileManager.getInstance()
-                                                                   .refreshAndFindFileByUrl(url));
+              ContainerUtil.addIfNotNull(result, VirtualFileManager.getInstance().refreshAndFindFileByUrl(url));
             }
           }
         }
@@ -365,42 +363,40 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
   }
 
   private static List<VirtualFile> getProjectGdslFiles(Project project) {
-    List<VirtualFile> result = ContainerUtil.newArrayList();
+    List<VirtualFile> result = new ArrayList<>();
     ProjectFileIndex fileIndex = ProjectRootManager.getInstance(project).getFileIndex();
     GlobalSearchScope scope = GlobalSearchScope.allScope(project);
 
-    for (VirtualFile vfile : FileBasedIndex.getInstance().getContainingFiles(NAME, OUR_KEY, scope)) {
-      if (!vfile.isValid()) {
+    for (VirtualFile vFile : FileBasedIndex.getInstance().getContainingFiles(NAME, OUR_KEY, scope)) {
+      if (!vFile.isValid()) {
         continue;
       }
-      if (!GdslUtil.GDSL_FILTER.test(vfile)) {
-        LOG.error("Index returned non-gdsl file: " + vfile);
+      if (!GdslUtil.GDSL_FILTER.test(vFile)) {
+        LOG.error("Index returned non-gdsl file: " + vFile);
         continue;
       }
-      if (fileIndex.isInLibrarySource(vfile)) {
+      if (fileIndex.isInLibrarySource(vFile)) {
         continue;
       }
-      if (!fileIndex.isInLibraryClasses(vfile)) {
-        if (!fileIndex.isInSourceContent(vfile) || !isActivated(vfile)) {
+      if (!fileIndex.isInLibraryClasses(vFile)) {
+        if (!fileIndex.isInSourceContent(vFile) || !isActivated(vFile)) {
           continue;
         }
       }
 
-      result.add(vfile);
+      result.add(vFile);
     }
     return result;
   }
 
-
   @Nonnull
   private static Set<File> getBundledScriptFolders() {
-    GroovyFrameworkConfigNotification[] extensions = GroovyFrameworkConfigNotification.EP_NAME
-      .getExtensions();
-    Set<Class> classes = new HashSet<Class>(ContainerUtil.map2Set(extensions, notification -> notification.getClass()));
+    GroovyFrameworkConfigNotification[] extensions = GroovyFrameworkConfigNotification.EP_NAME.getExtensions();
+    Set<Class> classes = new HashSet<>(ContainerUtil.map2Set(extensions, GroovyFrameworkConfigNotification::getClass));
     classes.add(GroovyFrameworkConfigNotification.class); // for default extension
 
     // perhaps a separate extension for that?
-    Set<File> scriptFolders = new LinkedHashSet<File>();
+    Set<File> scriptFolders = new LinkedHashSet<>();
     for (Class aClass : classes) {
       File jarPath = new File(ClassPathUtil.getJarPathForClass(aClass));
       if (jarPath.isFile()) {
@@ -411,72 +407,54 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
     return scriptFolders;
   }
 
-  private static List<GroovyDslScript> getDslScripts(final Project project) {
-    return CachedValuesManager.getManager(project).getCachedValue(project, SCRIPTS_CACHE, new CachedValueProvider<List<GroovyDslScript>>() {
-      @Override
-      public Result<List<GroovyDslScript>> compute() {
-        if (GdslUtil.ourGdslStopped) {
-          return Result.create(Collections.<GroovyDslScript>emptyList(),
-                               ModificationTracker.NEVER_CHANGED);
+  private static List<GroovyDslScript> getDslScripts(Project project) {
+    return CachedValuesManager.getManager(project).getCachedValue(project, SCRIPTS_CACHE, () -> {
+      if (GdslUtil.ourGdslStopped) {
+        return CachedValueProvider.Result.create(Collections.<GroovyDslScript>emptyList(), ModificationTracker.NEVER_CHANGED);
+      }
+
+      // eagerly initialize some services used by background gdsl parsing threads
+      // because service init requires a read action
+      // and there could be a deadlock with a write action waiting already on EDT
+      // if current thread is inside a non-cancellable read action
+      DslActivationStatus.getInstance();
+
+      int count = 0;
+
+      List<GroovyDslScript> result = new ArrayList<>();
+
+      LinkedBlockingQueue<Pair<VirtualFile, GroovyDslExecutor>> queue = new LinkedBlockingQueue<>();
+
+      for (VirtualFile vFile : getGdslFiles(project)) {
+        long stamp = vFile.getModificationStamp();
+        GroovyDslExecutor cached = getCachedExecutor(vFile, stamp);
+        if (cached == null) {
+          scheduleParsing(queue, project, vFile, stamp, vFile.loadText().toString());
+          count++;
         }
-
-        // eagerly initialize some services used by background gdsl parsing threads
-        // because service init requires a read action
-        // and there could be a deadlock with a write action waiting already on EDT
-        // if current thread is inside a non-cancellable read action
-        DslActivationStatus.getInstance();
-
-        int count = 0;
-
-        List<GroovyDslScript> result = new ArrayList<GroovyDslScript>();
-
-        LinkedBlockingQueue<Pair<VirtualFile, GroovyDslExecutor>>
-          queue = new
-          LinkedBlockingQueue<Pair<VirtualFile, GroovyDslExecutor>>();
-
-        for (VirtualFile vfile : getGdslFiles(project)) {
-          long stamp = vfile.getModificationStamp();
-          GroovyDslExecutor cached = getCachedExecutor(vfile, stamp);
-          if (cached == null) {
-            scheduleParsing(queue,
-                            project,
-                            vfile,
-                            stamp,
-                            vfile.loadText().toString());
-            count++;
-          }
-          else {
-            result.add(new GroovyDslScript(project,
-                                           vfile,
-                                           cached,
-                                           vfile.getPath()));
-          }
+        else {
+          result.add(new GroovyDslScript(project, vFile, cached, vFile.getPath()));
         }
+      }
 
-        try {
-          while (count > 0 && !GdslUtil.ourGdslStopped) {
-            ProgressManager.checkCanceled();
-            Pair<VirtualFile, GroovyDslExecutor> pair =
-              queue.poll(20, TimeUnit.MILLISECONDS);
-            if (pair != null) {
-              count--;
-              if (pair.second != null) {
-                result.add(new GroovyDslScript(project,
-                                               pair.first,
-                                               pair.second,
-                                               pair.first.getPath()));
-              }
+      try {
+        while (count > 0 && !GdslUtil.ourGdslStopped) {
+          ProgressManager.checkCanceled();
+          Pair<VirtualFile, GroovyDslExecutor> pair =
+            queue.poll(20, TimeUnit.MILLISECONDS);
+          if (pair != null) {
+            count--;
+            if (pair.second != null) {
+              result.add(new GroovyDslScript(project, pair.first, pair.second, pair.first.getPath()));
             }
           }
         }
-        catch (InterruptedException e) {
-          LOG.error(e);
-        }
-
-        return Result.create(result,
-                             PsiModificationTracker.MODIFICATION_COUNT,
-                             ProjectRootManager.getInstance(project));
       }
+      catch (InterruptedException e) {
+        LOG.error(e);
+      }
+
+      return CachedValueProvider.Result.create(result, PsiModificationTracker.MODIFICATION_COUNT, ProjectRootManager.getInstance(project));
     }, false);
   }
 
@@ -491,7 +469,7 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
 
   private static class MyInputFilter extends DefaultFileTypeSpecificInputFilter {
     MyInputFilter() {
-      super(GroovyFileType.GROOVY_FILE_TYPE);
+      super(GroovyFileType.INSTANCE);
     }
 
     @Override
@@ -501,36 +479,32 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
   }
 
   private static void scheduleParsing(LinkedBlockingQueue<Pair<VirtualFile, GroovyDslExecutor>> queue,
-                                      final Project project,
-                                      final VirtualFile vfile,
-                                      final long stamp,
-                                      final String text) {
-    final String fileUrl = vfile.getUrl();
+                                      Project project,
+                                      VirtualFile vFile,
+                                      long stamp,
+                                      String text) {
+    String fileUrl = vFile.getUrl();
 
-    Runnable parseScript = new Runnable() {
-      @Override
-      public void run() {
-        GroovyDslExecutor executor = getCachedExecutor(vfile, stamp);
-        try {
-          if (executor == null && isActivated(vfile)) {
-            executor = createExecutor(text, vfile, project);
-            // executor is not only time-consuming to create, but also takes some PermGenSpace
-            // => we can't afford garbage-collecting it together with PsiFile
-            // => cache globally by file instance
-            vfile.putUserData(CACHED_EXECUTOR, Pair.create(executor, stamp));
-            if (executor != null) {
-              activate(vfile);
-            }
+    Runnable parseScript = () -> {
+      GroovyDslExecutor executor = getCachedExecutor(vFile, stamp);
+      try {
+        if (executor == null && isActivated(vFile)) {
+          executor = createExecutor(text, vFile, project);
+          // executor is not only time-consuming to create, but also takes some PermGenSpace
+          // => we can't afford garbage-collecting it together with PsiFile
+          // => cache globally by file instance
+          vFile.putUserData(CACHED_EXECUTOR, Pair.create(executor, stamp));
+          if (executor != null) {
+            activate(vFile);
           }
         }
-        finally {
-          // access to our MultiMap should be synchronized
-          synchronized (filesInProcessing) {
-            // put evaluated executor to all queues
-            for (LinkedBlockingQueue<Pair<VirtualFile, GroovyDslExecutor>> queue : filesInProcessing.remove
-              (fileUrl)) {
-              queue.offer(Pair.create(vfile, executor));
-            }
+      }
+      finally {
+        // access to our MultiMap should be synchronized
+        synchronized (filesInProcessing) {
+          // put evaluated executor to all queues
+          for (LinkedBlockingQueue<Pair<VirtualFile, GroovyDslExecutor>> blockingQueue : filesInProcessing.remove(fileUrl)) {
+            blockingQueue.offer(Pair.create(vFile, executor));
           }
         }
       }
@@ -547,13 +521,13 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
   }
 
   @Nullable
-  private static GroovyDslExecutor createExecutor(String text, VirtualFile vfile, Project project) {
+  private static GroovyDslExecutor createExecutor(String text, VirtualFile vFile, Project project) {
     if (GdslUtil.ourGdslStopped) {
       return null;
     }
 
     try {
-      return new GroovyDslExecutor(text, vfile.getName());
+      return new GroovyDslExecutor(text, vFile.getName());
     }
     catch (Throwable e) {
       if (project.isDisposed()) {
@@ -561,21 +535,21 @@ public class GroovyDslFileIndex extends ScalarIndexExtension<String> {
         return null;
       }
 
-      if (ApplicationManager.getApplication().isUnitTestMode()) {
+      if (Application.get().isUnitTestMode()) {
         LOG.error(e);
         return null;
       }
-      DslErrorReporter.getInstance().invokeDslErrorPopup(e, project, vfile);
+      DslErrorReporter.getInstance().invokeDslErrorPopup(e, project, vFile);
 
       //noinspection InstanceofCatchParameter
-      if (e instanceof OutOfMemoryError) {
+      if (e instanceof OutOfMemoryError err) {
         GdslUtil.stopGdsl();
-        throw (Error)e;
+        throw err;
       }
       //noinspection InstanceofCatchParameter
-      if (e instanceof NoClassDefFoundError) {
+      if (e instanceof NoClassDefFoundError err) {
         GdslUtil.stopGdsl();
-        throw (NoClassDefFoundError)e;
+        throw err;
       }
 
       return null;

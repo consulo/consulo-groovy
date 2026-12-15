@@ -16,69 +16,71 @@
 package org.jetbrains.plugins.groovy.impl.lang.psi.typeEnhancers;
 
 import com.intellij.java.language.psi.*;
-import consulo.util.collection.ContainerUtil;
-import consulo.ide.impl.idea.util.containers.ContainerUtilRt;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * Created by Max Medvedev on 28/02/14
+ * @author Max Medvedev
+ * @since 2014-02-28
  */
 public abstract class ParamHintProcessor extends SignatureHintProcessor {
-  private final int myParam;
-  private final int myGeneric;
-  private final String myHint;
+    private final int myParam;
+    private final int myGeneric;
+    private final String myHint;
 
-  public ParamHintProcessor(String hint, int param, int generic) {
-    myHint = hint;
-    myParam = param;
-    myGeneric = generic;
-  }
-
-  @Override
-  public String getHintName() {
-    return myHint;
-  }
-
-  @Nonnull
-  @Override
-  public List<PsiType[]> inferExpectedSignatures(@Nonnull PsiMethod method,
-                                                 @Nonnull PsiSubstitutor substitutor,
-                                                 @Nonnull String[] options) {
-    PsiParameter[] parameters = method.getParameterList().getParameters();
-    if (myParam < parameters.length) {
-      PsiParameter parameter = parameters[myParam];
-      PsiType originalType = parameter.getType();
-
-      PsiType substituted = substitutor.substitute(originalType);
-
-      if (myGeneric == -1) {
-        return produceResult(substituted);
-      }
-      else {
-        if (substituted instanceof PsiClassType) {
-          PsiType[] typeParameters = ((PsiClassType)substituted).getParameters();
-          if (myGeneric < typeParameters.length) {
-            return produceResult(typeParameters[myGeneric]);
-          }
-          //if (substituted.equalsToText(CommonClassNames.JAVA_LANG_STRING)) {
-          //  return produceResult(TypesUtil.createType(CommonClassNames.JAVA_LANG_CHARACTER, method));
-          //}
-        }
-      }
+    public ParamHintProcessor(String hint, int param, int generic) {
+        myHint = hint;
+        myParam = param;
+        myGeneric = generic;
     }
-    return ContainerUtilRt.emptyList();
-  }
 
-  @Nonnull
-  protected static ArrayList<PsiType[]> produceResult(@Nullable PsiType type) {
-    PsiType notNull = type != null ? type : PsiType.NULL;
-    PsiType[] signature = {notNull};
-    ArrayList<PsiType[]> result = ContainerUtil.newArrayList();
-    result.add(signature);
-    return result;
-  }
+    @Override
+    public String getHintName() {
+        return myHint;
+    }
+
+    @Nonnull
+    @Override
+    public List<PsiType[]> inferExpectedSignatures(
+        @Nonnull PsiMethod method,
+        @Nonnull PsiSubstitutor substitutor,
+        @Nonnull String[] options
+    ) {
+        PsiParameter[] parameters = method.getParameterList().getParameters();
+        if (myParam < parameters.length) {
+            PsiParameter parameter = parameters[myParam];
+            PsiType originalType = parameter.getType();
+
+            PsiType substituted = substitutor.substitute(originalType);
+
+            if (myGeneric == -1) {
+                return produceResult(substituted);
+            }
+            else {
+                if (substituted instanceof PsiClassType) {
+                    PsiType[] typeParameters = ((PsiClassType) substituted).getParameters();
+                    if (myGeneric < typeParameters.length) {
+                        return produceResult(typeParameters[myGeneric]);
+                    }
+                    //if (substituted.equalsToText(CommonClassNames.JAVA_LANG_STRING)) {
+                    //  return produceResult(TypesUtil.createType(CommonClassNames.JAVA_LANG_CHARACTER, method));
+                    //}
+                }
+            }
+        }
+        return Collections.emptyList();
+    }
+
+    @Nonnull
+    protected static List<PsiType[]> produceResult(@Nullable PsiType type) {
+        PsiType notNull = type != null ? type : PsiType.NULL;
+        PsiType[] signature = {notNull};
+        List<PsiType[]> result = new ArrayList<>();
+        result.add(signature);
+        return result;
+    }
 }

@@ -18,7 +18,6 @@ package org.jetbrains.plugins.groovy.impl.lang.psi.typeEnhancers;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.util.InheritanceUtil;
 import com.intellij.java.language.psi.util.PsiUtil;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Couple;
 import consulo.util.lang.StringUtil;
 import jakarta.annotation.Nonnull;
@@ -74,7 +73,7 @@ public class MapEntryOrKeyValueHintProcessor extends SignatureHintProcessor {
         PsiType[] keyValueSignature = index ? new PsiType[]{key, value, PsiType.INT} : new PsiType[]{key, value};
         PsiType[] mapEntrySignature = index ? new PsiType[]{mapEntryType, PsiType.INT} : new PsiType[]{mapEntryType};
 
-        return ContainerUtil.newArrayList(keyValueSignature, mapEntrySignature);
+        return List.of(keyValueSignature, mapEntrySignature);
     }
 
     private static int extractArgNum(String[] options) {
@@ -101,7 +100,7 @@ public class MapEntryOrKeyValueHintProcessor extends SignatureHintProcessor {
         }
 
         if (options.length == 1) {
-            return StringUtil.parseBoolean(options[0], false);
+            return Boolean.parseBoolean(options[0]);
         }
 
         return false;
@@ -113,7 +112,7 @@ public class MapEntryOrKeyValueHintProcessor extends SignatureHintProcessor {
             return null;
         }
 
-        Boolean parsedValue = StringUtil.parseBoolean(pair.getSecond(), false);
+        Boolean parsedValue = Boolean.parseBoolean(pair.getSecond());
         if ("index".equals(pair.getFirst())) {
             return parsedValue;
         }

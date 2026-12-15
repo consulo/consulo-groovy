@@ -1,22 +1,21 @@
 package org.jetbrains.plugins.groovy.extensions;
 
 import com.intellij.java.language.psi.*;
-import consulo.util.lang.function.PairFunction;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrMethodCall;
 import org.jetbrains.plugins.groovy.lang.psi.impl.GroovyNamesUtil;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.TypesUtil;
 import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GrLightMethodBuilder;
 import org.jetbrains.plugins.groovy.util.ClassInstanceCache;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.*;
+import java.util.function.BiFunction;
 
 /**
  * @author Sergey Evdokimov
  */
 public class GroovyMethodInfo {
-
   private static volatile Map<String, Map<String, List<GroovyMethodInfo>>> METHOD_INFOS;
   private static Map<String, Map<String, List<GroovyMethodInfo>>> LIGHT_METHOD_INFOS;
 
@@ -25,7 +24,7 @@ public class GroovyMethodInfo {
 
   private final String myReturnType;
   private final String myReturnTypeCalculatorClassName;
-  private PairFunction<GrMethodCall, PsiMethod, PsiType> myReturnTypeCalculatorInstance;
+  private BiFunction<GrMethodCall, PsiMethod, PsiType> myReturnTypeCalculatorInstance;
 
   private final Map<String, NamedArgumentDescriptor> myNamedArguments;
   private final String myNamedArgProviderClassName;
@@ -185,7 +184,7 @@ public class GroovyMethodInfo {
   }
 
   @Nonnull
-  public PairFunction<GrMethodCall, PsiMethod, PsiType> getReturnTypeCalculator() {
+  public BiFunction<GrMethodCall, PsiMethod, PsiType> getReturnTypeCalculator() {
     if (myReturnTypeCalculatorInstance == null) {
       myReturnTypeCalculatorInstance = ClassInstanceCache.getInstance(myReturnTypeCalculatorClassName, myClassLoader);
     }

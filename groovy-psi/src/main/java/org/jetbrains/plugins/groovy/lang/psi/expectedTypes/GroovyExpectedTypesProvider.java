@@ -16,14 +16,13 @@
 package org.jetbrains.plugins.groovy.lang.psi.expectedTypes;
 
 import com.intellij.java.language.psi.*;
-import consulo.application.util.function.Computable;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.ast.IElementType;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
-import java.util.function.Predicate;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.codeInspection.utils.ControlFlowUtils;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
@@ -50,7 +49,6 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.path.GrM
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrAnnotationMethod;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
 import org.jetbrains.plugins.groovy.lang.psi.api.types.GrTypeElement;
-import org.jetbrains.plugins.groovy.lang.psi.controlFlow.Instruction;
 import org.jetbrains.plugins.groovy.lang.psi.dataFlow.types.TypeInferenceHelper;
 import org.jetbrains.plugins.groovy.lang.psi.impl.PsiImplUtil;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.TypesUtil;
@@ -59,7 +57,6 @@ import org.jetbrains.plugins.groovy.lang.psi.util.GroovyPropertyUtils;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.ResolveUtil;
 
-import jakarta.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -68,40 +65,35 @@ import java.util.List;
  * @author ven
  */
 public class GroovyExpectedTypesProvider {
-
-  public static TypeConstraint[] calculateTypeConstraints(@Nonnull final GrExpression expression) {
-    return TypeInferenceHelper.getCurrentContext().getCachedValue(expression, new Computable<TypeConstraint[]>() {
-      @Override
-      public TypeConstraint[] compute() {
-        MyCalculator calculator = new MyCalculator(expression);
-        PsiElement parent = expression.getParent();
-        if (parent instanceof GroovyPsiElement) {
-          ((GroovyPsiElement)parent).accept(calculator);
-        }
-        else {
-          parent.accept(new GroovyPsiElementVisitor(calculator));
-        }
-        TypeConstraint[] result = calculator.getResult();
-
-        List<TypeConstraint> custom = ContainerUtil.newArrayList();
-        for (GroovyExpectedTypesContributor contributor : GroovyExpectedTypesContributor.EP_NAME
-          .getExtensions()) {
-          custom.addAll(contributor.calculateTypeConstraints(expression));
-        }
-
-        if (!custom.isEmpty()) {
-          custom.addAll(0, Arrays.asList(result));
-          return custom.toArray(new TypeConstraint[custom.size()]);
-        }
-
-        return result;
+  public static TypeConstraint[] calculateTypeConstraints(@Nonnull GrExpression expression) {
+    return TypeInferenceHelper.getCurrentContext().getCachedValue(expression, () -> {
+      MyCalculator calculator = new MyCalculator(expression);
+      PsiElement parent = expression.getParent();
+      if (parent instanceof GroovyPsiElement groovyPsiElement) {
+        groovyPsiElement.accept(calculator);
       }
+      else {
+        parent.accept(new GroovyPsiElementVisitor(calculator));
+      }
+      TypeConstraint[] result = calculator.getResult();
+
+      List<TypeConstraint> custom = new ArrayList<>();
+      for (GroovyExpectedTypesContributor contributor : GroovyExpectedTypesContributor.EP_NAME.getExtensions()) {
+        custom.addAll(contributor.calculateTypeConstraints(expression));
+      }
+
+      if (!custom.isEmpty()) {
+        custom.addAll(0, Arrays.asList(result));
+        return custom.toArray(new TypeConstraint[custom.size()]);
+      }
+
+      return result;
     });
   }
 
   public static List<PsiType> getDefaultExpectedTypes(@Nonnull GrExpression element) {
     TypeConstraint[] constraints = calculateTypeConstraints(element);
-    return ContainerUtil.map(constraints, constraint -> constraint.getDefaultType());
+    return ContainerUtil.map(constraints, TypeConstraint::getDefaultType);
   }
 
   private static class MyCalculator extends GroovyElementVisitor {
@@ -138,13 +130,14 @@ public class GroovyExpectedTypesProvider {
     public void visitNamedArgument(GrNamedArgument argument) {
       GrArgumentLabel label = argument.getLabel();
       if (label != null) {
-        PsiElement pparent = argument.getParent().getParent();
-        if (pparent instanceof GrCall && resolvesToDefaultConstructor(((GrCall)pparent))) {
+        if (argument.getParent().getParent() instanceof GrCall call && resolvesToDefaultConstructor(call)) {
           GroovyResolveResult resolveResult = label.advancedResolve();
-          PsiElement resolved = resolveResult.getElement();
-          PsiType type = resolved instanceof PsiField ? ((PsiField)resolved).getType() : resolved
-            instanceof PsiMethod && GroovyPropertyUtils.isSimplePropertySetter((PsiMethod)resolved) ?
-            ((PsiMethod)resolved).getParameterList().getParameters()[0].getType() : null;
+          PsiType type = switch (resolveResult.getElement()) {
+            case PsiField field -> field.getType();
+            case PsiMethod method when GroovyPropertyUtils.isSimplePropertySetter(method) ->
+              method.getParameterList().getParameters()[0].getType();
+            case null, default -> null;
+          };
 
           PsiType substituted = resolveResult.getSubstitutor().substitute(type);
           if (substituted != null) {
@@ -160,23 +153,16 @@ public class GroovyExpectedTypesProvider {
         return true;
       }
 
-      if (call instanceof GrConstructorCall) {
-        PsiElement resolved = PsiImplUtil.extractUniqueResult(((GrConstructorCall)call).multiResolveClass())
-                                         .getElement();
-        if (resolved instanceof PsiClass) {
-          return true;
-        }
-      }
-
-      return false;
+      return call instanceof GrConstructorCall constructorCall
+          && PsiImplUtil.extractUniqueResult(constructorCall.multiResolveClass()).getElement() instanceof PsiClass;
     }
 
     @Override
+    @RequiredReadAction
     public void visitMethodCallExpression(GrMethodCallExpression methodCall) {
       GrExpression invokedExpression = methodCall.getInvokedExpression();
       if (myExpression.equals(invokedExpression)) {
-        myResult = new TypeConstraint[]{SubtypeConstraint.create(GroovyCommonClassNames.GROOVY_LANG_CLOSURE,
-                                                                 methodCall)};
+        myResult = new TypeConstraint[]{SubtypeConstraint.create(GroovyCommonClassNames.GROOVY_LANG_CLOSURE, methodCall)};
         return;
       }
 
@@ -274,15 +260,11 @@ public class GroovyExpectedTypesProvider {
           else {
             PsiMethod[] valueAttr = annot.findMethodsByName("value", false);
             if (valueAttr.length > 0) {
-              boolean canHaveSimpleExpr = ContainerUtil.find(annot.getMethods(),
-                                                             new Predicate<PsiMethod>() {
-                                                               @Override
-                                                               public boolean test(PsiMethod method) {
-                                                                 return !("value".equals(method.getName()) || method instanceof PsiAnnotationMethod
-                                                                   && ((PsiAnnotationMethod)method).getDefaultValue() != null);
-                                                               }
-                                                             }) == null;
-
+              boolean canHaveSimpleExpr = ContainerUtil.find(
+                annot.getMethods(),
+                method -> !("value".equals(method.getName())
+                    || method instanceof PsiAnnotationMethod annoMethod && annoMethod.getDefaultValue() != null)
+              ) == null;
 
               if (canHaveSimpleExpr) {
                 createResultFromAnnotationAttribute(valueAttr[0]);
@@ -327,20 +309,16 @@ public class GroovyExpectedTypesProvider {
     private void checkExitPoint() {
       PsiElement element = PsiTreeUtil.getParentOfType(myExpression, PsiMethod.class,
                                                              GrClosableBlock.class);
-      if (element instanceof GrMethod) {
-        final GrMethod method = (GrMethod)element;
-        ControlFlowUtils.visitAllExitPoints(method.getBlock(), new ControlFlowUtils.ExitPointVisitor() {
-          @Override
-          public boolean visitExitPoint(Instruction instruction, @Nullable GrExpression returnValue) {
-            if (returnValue == myExpression) {
-              PsiType returnType = method.getReturnType();
-              if (returnType != null) {
-                myResult = createSimpleSubTypeResult(returnType);
-              }
-              return false;
+      if (element instanceof GrMethod method) {
+        ControlFlowUtils.visitAllExitPoints(method.getBlock(), (instruction, returnValue) -> {
+          if (returnValue == myExpression) {
+            PsiType returnType = method.getReturnType();
+            if (returnType != null) {
+              myResult = createSimpleSubTypeResult(returnType);
             }
-            return true;
+            return false;
           }
+          return true;
         });
       }
     }
@@ -348,16 +326,14 @@ public class GroovyExpectedTypesProvider {
     @Override
     public void visitWhileStatement(GrWhileStatement whileStatement) {
       if (myExpression.equals(whileStatement.getCondition())) {
-        myResult = new TypeConstraint[]{new SubtypeConstraint(TypesUtil.getJavaLangObject(whileStatement),
-                                                              PsiType.BOOLEAN)};
+        myResult = new TypeConstraint[]{new SubtypeConstraint(TypesUtil.getJavaLangObject(whileStatement), PsiType.BOOLEAN)};
       }
     }
 
     @Override
     public void visitTraditionalForClause(GrTraditionalForClause forClause) {
       if (myExpression.equals(forClause.getCondition())) {
-        myResult = new TypeConstraint[]{new SubtypeConstraint(TypesUtil.getJavaLangObject(forClause),
-                                                              PsiType.BOOLEAN)};
+        myResult = new TypeConstraint[]{new SubtypeConstraint(TypesUtil.getJavaLangObject(forClause), PsiType.BOOLEAN)};
       }
     }
 
@@ -384,15 +360,14 @@ public class GroovyExpectedTypesProvider {
     }
 
     private void collectExpectedTypeFromPossibleParams(List<Pair<PsiParameter, PsiType>> expectedParams) {
-      List<TypeConstraint> constraints = ContainerUtil.newArrayList();
+      List<TypeConstraint> constraints = new ArrayList<>();
       for (Pair<PsiParameter, PsiType> pair : expectedParams) {
         PsiType type = pair.second;
         if (type != null) {
-
           constraints.add(SubtypeConstraint.create(type));
 
-          if (type instanceof PsiArrayType && pair.first.isVarArgs()) {
-            constraints.add(SubtypeConstraint.create(((PsiArrayType)type).getComponentType()));
+          if (type instanceof PsiArrayType arrayType && pair.first.isVarArgs()) {
+            constraints.add(SubtypeConstraint.create(arrayType.getComponentType()));
           }
         }
       }
@@ -401,8 +376,8 @@ public class GroovyExpectedTypesProvider {
       }
     }
 
-
     @Override
+    @RequiredReadAction
     public void visitBinaryExpression(GrBinaryExpression expression) {
       IElementType type = expression.getOperationTokenType();
       GrExpression left = expression.getLeftOperand();
@@ -450,6 +425,7 @@ public class GroovyExpectedTypesProvider {
     }
 
     @Override
+    @RequiredReadAction
     public void visitAssignmentExpression(GrAssignmentExpression expression) {
       GrExpression rValue = expression.getRValue();
       GrExpression lValue = expression.getLValue();
@@ -529,7 +505,7 @@ public class GroovyExpectedTypesProvider {
         return;
       }
       TypeConstraint[] constraints = calculateTypeConstraints(listOrMap);
-      List<PsiType> result = new ArrayList<PsiType>(constraints.length);
+      List<PsiType> result = new ArrayList<>(constraints.length);
       for (TypeConstraint constraint : constraints) {
         if (constraint instanceof SubtypeConstraint) {
           PsiType type = constraint.getType();
@@ -554,13 +530,14 @@ public class GroovyExpectedTypesProvider {
     }
 
     @Override
+    @RequiredReadAction
     public void visitCaseLabel(GrCaseLabel caseLabel) {
       PsiElement parent = caseLabel.getParent().getParent();
-      if (!(parent instanceof GrSwitchStatement)) {
+      if (!(parent instanceof GrSwitchStatement switchStmt)) {
         return;
       }
 
-      GrExpression condition = ((GrSwitchStatement)parent).getCondition();
+      GrExpression condition = switchStmt.getCondition();
       if (condition == null) {
         return;
       }
@@ -574,9 +551,10 @@ public class GroovyExpectedTypesProvider {
     }
 
     @Override
+    @RequiredReadAction
     public void visitSwitchStatement(GrSwitchStatement switchStatement) {
       GrCaseSection[] sections = switchStatement.getCaseSections();
-      List<PsiType> types = new ArrayList<PsiType>(sections.length);
+      List<PsiType> types = new ArrayList<>(sections.length);
       for (GrCaseSection section : sections) {
         for (GrCaseLabel label : section.getCaseLabels()) {
           GrExpression value = label.getValue();

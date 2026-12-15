@@ -19,6 +19,7 @@ import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.infos.CandidateInfo;
 import com.intellij.java.language.psi.util.MethodSignature;
 import com.intellij.java.language.psi.util.TypeConversionUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.CachedValueProvider;
 import consulo.component.util.SimpleModificationTracker;
 import consulo.language.psi.PsiElement;
@@ -26,7 +27,7 @@ import consulo.language.psi.PsiModificationTracker;
 import consulo.language.psi.util.LanguageCachedValueUtil;
 import consulo.logging.Logger;
 import consulo.util.collection.ContainerUtil;
-import java.util.function.Predicate;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifierFlags;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrField;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrImplementsClause;
@@ -42,22 +43,17 @@ import org.jetbrains.plugins.groovy.lang.psi.util.GrClassImplUtil;
 import org.jetbrains.plugins.groovy.lang.psi.util.GrTraitUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.ast.AstTransformContributor;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
- * Created by Max Medvedev on 03/03/14
+ * @author Max Medvedev
+ * @since 2014-03-03
  */
 public class GrTypeDefinitionMembersCache {
   private static final Logger LOG = Logger.getInstance(GrTypeDefinitionMembersCache.class);
 
-  private static final Predicate<PsiMethod> CONSTRUCTOR_CONDITION = new Predicate<PsiMethod>() {
-    @Override
-    public boolean test(PsiMethod method) {
-      return method.isConstructor();
-    }
-  };
+  private static final Predicate<PsiMethod> CONSTRUCTOR_CONDITION = PsiMethod::isConstructor;
 
   private final SimpleModificationTracker myTreeChangeTracker = new SimpleModificationTracker();
 
@@ -67,75 +63,58 @@ public class GrTypeDefinitionMembersCache {
     myDefinition = definition;
   }
 
-
   public GrMethod[] getCodeMethods() {
-    return LanguageCachedValueUtil.getCachedValue(myDefinition, new CachedValueProvider<GrMethod[]>() {
-      @Nullable
-      @Override
-      public Result<GrMethod[]> compute() {
-        GrTypeDefinitionBody body = myDefinition.getBody();
-        GrMethod[] methods = body != null ? body.getMethods() : GrMethod.EMPTY_ARRAY;
-        return Result.create(methods, myTreeChangeTracker);
-      }
+    return LanguageCachedValueUtil.getCachedValue(myDefinition, () -> {
+      GrTypeDefinitionBody body = myDefinition.getBody();
+      GrMethod[] methods = body != null ? body.getMethods() : GrMethod.EMPTY_ARRAY;
+      return CachedValueProvider.Result.create(methods, myTreeChangeTracker);
     });
   }
 
   public GrMethod[] getCodeConstructors() {
-    return LanguageCachedValueUtil.getCachedValue(myDefinition, new CachedValueProvider<GrMethod[]>() {
-      @Nullable
-      @Override
-      public Result<GrMethod[]> compute() {
-        GrTypeDefinitionBody body = myDefinition.getBody();
-        GrMethod[] methods;
-        if (body != null) {
-          List<GrMethod> result = ContainerUtil.findAll(body.getMethods(), CONSTRUCTOR_CONDITION);
-          methods = result.toArray(new GrMethod[result.size()]);
-        }
-        else {
-          methods = GrMethod.EMPTY_ARRAY;
-        }
-        return Result.create(methods, myTreeChangeTracker);
+    return LanguageCachedValueUtil.getCachedValue(myDefinition, () -> {
+      GrTypeDefinitionBody body = myDefinition.getBody();
+      GrMethod[] methods;
+      if (body != null) {
+        List<GrMethod> result = ContainerUtil.findAll(body.getMethods(), CONSTRUCTOR_CONDITION);
+        methods = result.toArray(new GrMethod[result.size()]);
       }
+      else {
+        methods = GrMethod.EMPTY_ARRAY;
+      }
+      return CachedValueProvider.Result.create(methods, myTreeChangeTracker);
     });
   }
 
   public PsiMethod[] getConstructors() {
-    return LanguageCachedValueUtil.getCachedValue(myDefinition, new CachedValueProvider<PsiMethod[]>() {
-      @Nullable
-      @Override
-      public Result<PsiMethod[]> compute() {
-        List<PsiMethod> result = ContainerUtil.findAll(myDefinition.getMethods(), CONSTRUCTOR_CONDITION);
-        return Result.create(result.toArray(new PsiMethod[result.size()]), myTreeChangeTracker,
-                             PsiModificationTracker.MODIFICATION_COUNT);
-      }
+    return LanguageCachedValueUtil.getCachedValue(myDefinition, () -> {
+      List<PsiMethod> result = ContainerUtil.findAll(myDefinition.getMethods(), CONSTRUCTOR_CONDITION);
+      return CachedValueProvider.Result.create(
+        result.toArray(new PsiMethod[result.size()]),
+        myTreeChangeTracker,
+        PsiModificationTracker.MODIFICATION_COUNT
+      );
     });
   }
 
-
   public PsiClass[] getInnerClasses() {
-    return LanguageCachedValueUtil.getCachedValue(myDefinition, new CachedValueProvider<PsiClass[]>() {
-      @Nullable
-      @Override
-      public Result<PsiClass[]> compute() {
-        List<PsiClass> result = ContainerUtil.newArrayList();
-        GrTypeDefinitionBody body = myDefinition.getBody();
-        if (body != null) ContainerUtil.addAll(result, body.getInnerClasses());
-        result.addAll(AstTransformContributor.runContributorsForClasses(myDefinition));
-        return Result.create(result.toArray(new PsiClass[result.size()]), myTreeChangeTracker);
-      }
+    return LanguageCachedValueUtil.getCachedValue(myDefinition, () -> {
+      List<PsiClass> result = new ArrayList<>();
+      GrTypeDefinitionBody body = myDefinition.getBody();
+      if (body != null) ContainerUtil.addAll(result, body.getInnerClasses());
+      result.addAll(AstTransformContributor.runContributorsForClasses(myDefinition));
+      return CachedValueProvider.Result.create(result.toArray(new PsiClass[result.size()]), myTreeChangeTracker);
     });
   }
 
   public GrField[] getFields() {
-    return LanguageCachedValueUtil.getCachedValue(myDefinition, new CachedValueProvider<GrField[]>() {
-      @Nullable
-      @Override
-      public Result<GrField[]> compute() {
-        List<GrField> fields = getFieldsImpl();
-        return Result.create(fields.toArray(new GrField[fields.size()]),
-                             myTreeChangeTracker,
-                             PsiModificationTracker.MODIFICATION_COUNT);
-      }
+    return LanguageCachedValueUtil.getCachedValue(myDefinition, () -> {
+      List<GrField> fields = getFieldsImpl();
+      return CachedValueProvider.Result.create(
+        fields.toArray(new GrField[fields.size()]),
+        myTreeChangeTracker,
+        PsiModificationTracker.MODIFICATION_COUNT
+      );
     });
   }
 
@@ -146,35 +125,32 @@ public class GrTypeDefinitionMembersCache {
   }
 
   private List<GrField> getSyntheticFields() {
-    return LanguageCachedValueUtil.getCachedValue(myDefinition, new CachedValueProvider<List<GrField>>() {
-      @Nullable
-      @Override
-      public Result<List<GrField>> compute() {
-        return Result.create(AstTransformContributor.runContributorsForFields(myDefinition), myTreeChangeTracker,
-                             PsiModificationTracker.MODIFICATION_COUNT);
-      }
-    });
+    return LanguageCachedValueUtil.getCachedValue(
+      myDefinition,
+      () -> CachedValueProvider.Result.create(
+        AstTransformContributor.runContributorsForFields(myDefinition),
+        myTreeChangeTracker,
+        PsiModificationTracker.MODIFICATION_COUNT
+      )
+    );
   }
 
   public PsiMethod[] getMethods() {
-    return LanguageCachedValueUtil.getCachedValue(myDefinition, new CachedValueProvider<PsiMethod[]>() {
-      @Override
-      public Result<PsiMethod[]> compute() {
-        List<PsiMethod> result = ContainerUtil.newArrayList();
-        GrClassImplUtil.collectMethodsFromBody(myDefinition, result);
+    return LanguageCachedValueUtil.getCachedValue(myDefinition, () -> {
+      List<PsiMethod> result = new ArrayList<>();
+      GrClassImplUtil.collectMethodsFromBody(myDefinition, result);
 
-        for (PsiMethod method : AstTransformContributor.runContributorsForMethods(myDefinition)) {
-          GrClassImplUtil.addExpandingReflectedMethods(result, method);
-        }
-
-        for (GrField field : getSyntheticFields()) {
-          if (!field.isProperty()) continue;
-          ContainerUtil.addIfNotNull(result, field.getSetter());
-          Collections.addAll(result, field.getGetters());
-        }
-        return Result.create(result.toArray(new PsiMethod[result.size()]), myTreeChangeTracker,
-                             PsiModificationTracker.MODIFICATION_COUNT);
+      for (PsiMethod method : AstTransformContributor.runContributorsForMethods(myDefinition)) {
+        GrClassImplUtil.addExpandingReflectedMethods(result, method);
       }
+
+      for (GrField field : getSyntheticFields()) {
+        if (!field.isProperty()) continue;
+        ContainerUtil.addIfNotNull(result, field.getSetter());
+        Collections.addAll(result, field.getGetters());
+      }
+      return CachedValueProvider.Result.create(result.toArray(new PsiMethod[result.size()]), myTreeChangeTracker,
+                           PsiModificationTracker.MODIFICATION_COUNT);
     });
   }
 
@@ -239,6 +215,7 @@ public class GrTypeDefinitionMembersCache {
         LOG.assertTrue(trait != null);
 
         List<CandidateInfo> concreteTraitMethods = new TraitProcessor<PsiMethod>(trait, resolveResult.getSubstitutor()) {
+          @Override
           protected void processTrait(@Nonnull GrTypeDefinition trait, @Nonnull PsiSubstitutor substitutor) {
             for (GrMethod method : trait.getCodeMethods()) {
               if (!method.getModifierList().hasExplicitModifier(PsiModifier.ABSTRACT)) {
@@ -270,6 +247,7 @@ public class GrTypeDefinitionMembersCache {
     }
 
     @Override
+    @RequiredReadAction
     public void collectFields(@Nonnull GrTypeDefinition clazz, Collection<GrField> collector) {
       if (clazz.isInterface() && !clazz.isTrait()) return;
 
@@ -290,6 +268,7 @@ public class GrTypeDefinitionMembersCache {
         LOG.assertTrue(trait != null);
 
         List<CandidateInfo> traitFields = new TraitProcessor<PsiField>(trait, resolveResult.getSubstitutor()) {
+          @Override
           protected void processTrait(@Nonnull GrTypeDefinition trait, @Nonnull PsiSubstitutor substitutor) {
             for (GrField field : trait.getCodeFields()) {
               addCandidate(field, substitutor);
@@ -320,7 +299,7 @@ public class GrTypeDefinitionMembersCache {
 
     @Nonnull
     private static List<PsiClassType.ClassResolveResult> getSuperTraitsByCorrectOrder(@Nonnull PsiClassType[] types) {
-      List<PsiClassType.ClassResolveResult> traits = ContainerUtil.newArrayList();
+      List<PsiClassType.ClassResolveResult> traits = new ArrayList<>();
       for (int i = types.length - 1; i >= 0; i--) {
         PsiClassType.ClassResolveResult resolveResult = types[i].resolveGenerics();
         PsiClass superClass = resolveResult.getElement();

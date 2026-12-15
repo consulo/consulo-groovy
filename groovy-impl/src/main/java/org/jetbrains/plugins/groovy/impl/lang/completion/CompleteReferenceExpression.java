@@ -18,6 +18,7 @@ package org.jetbrains.plugins.groovy.impl.lang.completion;
 import com.intellij.java.impl.codeInsight.completion.JavaClassNameCompletionContributor;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.util.InheritanceUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.matcher.PrefixMatcher;
 import consulo.language.editor.completion.CompletionParameters;
 import consulo.language.editor.completion.lookup.LookupElement;
@@ -28,7 +29,8 @@ import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.util.collection.ContainerUtil;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.JetgroovyIcons;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
@@ -61,8 +63,6 @@ import org.jetbrains.plugins.groovy.lang.resolve.ResolveUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.processors.ResolverProcessorImpl;
 import org.jetbrains.plugins.groovy.lang.resolve.processors.SubstitutorComputer;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -78,6 +78,7 @@ public class CompleteReferenceExpression {
   private final CompletionParameters myParameters;
   private final CompleteReferenceProcessor myProcessor;
 
+  @RequiredReadAction
   private CompleteReferenceExpression(@Nonnull PrefixMatcher matcher,
                                       @Nonnull Consumer<LookupElement> consumer,
                                       @Nonnull GrReferenceExpressionImpl refExpr,
@@ -88,9 +89,9 @@ public class CompleteReferenceExpression {
     myRefExpr = refExpr;
 
     myProcessor = new CompleteReferenceProcessor();
-
   }
 
+  @RequiredReadAction
   public static void processVariants(@Nonnull PrefixMatcher matcher,
                                      @Nonnull Consumer<LookupElement> consumer,
                                      @Nonnull GrReferenceExpressionImpl refExpr,
@@ -98,6 +99,7 @@ public class CompleteReferenceExpression {
     new CompleteReferenceExpression(matcher, consumer, refExpr, parameters).processVariantsImpl();
   }
 
+  @RequiredReadAction
   private void processVariantsImpl() {
     processRefInAnnotationImpl();
 
@@ -117,6 +119,7 @@ public class CompleteReferenceExpression {
     }
   }
 
+  @RequiredReadAction
   public static void processRefInAnnotation(@Nonnull GrReferenceExpression refExpr,
                                             @Nonnull PrefixMatcher matcher,
                                             @Nonnull Consumer<LookupElement> consumer,
@@ -124,15 +127,16 @@ public class CompleteReferenceExpression {
     new CompleteReferenceExpression(matcher, consumer, (GrReferenceExpressionImpl)refExpr, parameters).processRefInAnnotationImpl();
   }
 
+  @RequiredReadAction
   private void processRefInAnnotationImpl() {
-    if (myRefExpr.getParent() instanceof GrAnnotationNameValuePair &&
-        ((GrAnnotationNameValuePair)myRefExpr.getParent()).getNameIdentifierGroovy() == null) {
-      PsiElement parent = myRefExpr.getParent().getParent();
+    if (myRefExpr.getParent() instanceof GrAnnotationNameValuePair annoNameValuePair
+      && annoNameValuePair.getNameIdentifierGroovy() == null) {
+      PsiElement parent = annoNameValuePair.getParent();
       if (!(parent instanceof GrAnnotation)) {
         parent = parent.getParent();
       }
-      if (parent instanceof GrAnnotation) {
-        new AnnotationAttributeCompletionResultProcessor((GrAnnotation)parent).process(myConsumer, myMatcher);
+      if (parent instanceof GrAnnotation anno) {
+        new AnnotationAttributeCompletionResultProcessor(anno).process(myConsumer, myMatcher);
       }
     }
   }
@@ -149,6 +153,7 @@ public class CompleteReferenceExpression {
     getVariantsFromQualifierType(params[0], myRefExpr.getProject());
   }
 
+  @RequiredReadAction
   private void getVariantsImpl() {
     GrExpression qualifier = myRefExpr.getQualifierExpression();
     if (qualifier == null) {
@@ -187,18 +192,18 @@ public class CompleteReferenceExpression {
     if (file instanceof GroovyFile) {
       ((GroovyFile)file).accept(new GroovyRecursiveElementVisitor() {
         @Override
+        @RequiredReadAction
         public void visitAssignmentExpression(GrAssignmentExpression expression) {
           super.visitAssignmentExpression(expression);
 
           GrExpression value = expression.getLValue();
-          if (value instanceof GrReferenceExpression && !((GrReferenceExpression)value).isQualified()) {
-            PsiElement resolved = ((GrReferenceExpression)value).resolve();
+          if (value instanceof GrReferenceExpression refExpr && !refExpr.isQualified()) {
+            PsiElement resolved = refExpr.resolve();
             if (resolved instanceof GrBindingVariable) {
               myProcessor.execute(resolved, ResolveState.initial());
             }
             else if (resolved == null) {
-              myProcessor.execute(new GrBindingVariable((GroovyFile)file, ((GrReferenceExpression)value).getReferenceName(), true),
-                                ResolveState.initial());
+              myProcessor.execute(new GrBindingVariable((GroovyFile)file, refExpr.getReferenceName(), true), ResolveState.initial());
             }
           }
         }
@@ -228,6 +233,7 @@ public class CompleteReferenceExpression {
   }
 
   @Nullable
+  @RequiredReadAction
   public static LookupElementBuilder createPropertyLookupElement(@Nonnull PsiMethod accessor,
                                                                  @Nullable GroovyResolveResult resolveResult,
                                                                  @Nullable PrefixMatcher matcher) {
@@ -286,13 +292,14 @@ public class CompleteReferenceExpression {
     }
   }
 
+  @RequiredReadAction
   private void getVariantsFromQualifier(@Nonnull GrExpression qualifier) {
     Project project = qualifier.getProject();
     PsiType qualifierType = TypesUtil.boxPrimitiveType(qualifier.getType(), qualifier.getManager(), qualifier.getResolveScope());
     ResolveState state = ResolveState.initial();
     if (qualifierType == null || qualifierType == PsiType.VOID) {
-      if (qualifier instanceof GrReferenceExpression) {
-        PsiElement resolved = ((GrReferenceExpression)qualifier).resolve();
+      if (qualifier instanceof GrReferenceExpression qRefExpr) {
+        PsiElement resolved = qRefExpr.resolve();
         if (resolved instanceof PsiPackage || resolved instanceof PsiVariable) {
           resolved.processDeclarations(myProcessor, state, null, myRefExpr);
           return;
@@ -300,28 +307,28 @@ public class CompleteReferenceExpression {
       }
       getVariantsFromQualifierType(TypesUtil.getJavaLangObject(qualifier), project);
     }
-    else if (qualifierType instanceof PsiIntersectionType) {
-      for (PsiType conjunct : ((PsiIntersectionType)qualifierType).getConjuncts()) {
+    else if (qualifierType instanceof PsiIntersectionType intersectionType) {
+      for (PsiType conjunct : intersectionType.getConjuncts()) {
         getVariantsFromQualifierType(conjunct, project);
       }
     }
-    else if (qualifierType instanceof GrTraitType) {
-      GrTypeDefinition definition = ((GrTraitType)qualifierType).getMockTypeDefinition();
+    else if (qualifierType instanceof GrTraitType qTraitType) {
+      GrTypeDefinition definition = qTraitType.getMockTypeDefinition();
       if (definition != null) {
         PsiClassType classType = JavaPsiFacade.getElementFactory(project).createType(definition);
         getVariantsFromQualifierType(classType, project);
       }
       else {
-        getVariantsFromQualifierType(((GrTraitType)qualifierType).getExprType(), project);
-        for (PsiClassType traitType : ((GrTraitType)qualifierType).getTraitTypes()) {
+        getVariantsFromQualifierType(qTraitType.getExprType(), project);
+        for (PsiClassType traitType : qTraitType.getTraitTypes()) {
           getVariantsFromQualifierType(traitType, project);
         }
       }
     }
     else {
       getVariantsFromQualifierType(qualifierType, project);
-      if (qualifier instanceof GrReferenceExpression && !PsiUtil.isSuperReference(qualifier) && !PsiUtil.isInstanceThisRef(qualifier)) {
-        PsiElement resolved = ((GrReferenceExpression)qualifier).resolve();
+      if (qualifier instanceof GrReferenceExpression qRefExpr && !PsiUtil.isSuperReference(qRefExpr) && !PsiUtil.isInstanceThisRef(qRefExpr)) {
+        PsiElement resolved = qRefExpr.resolve();
         if (resolved instanceof PsiClass) { ////omitted .class
           GlobalSearchScope scope = myRefExpr.getResolveScope();
           PsiClass javaLangClass = PsiUtil.getJavaLangClass(resolved, scope);
@@ -339,9 +346,7 @@ public class CompleteReferenceExpression {
     }
   }
 
-
-  private void getVariantsFromQualifierType(@Nonnull PsiType qualifierType,
-                                            @Nonnull Project project) {
+  private void getVariantsFromQualifierType(@Nonnull PsiType qualifierType, @Nonnull Project project) {
     ResolveState state = ResolveState.initial();
     if (qualifierType instanceof PsiClassType) {
       PsiClassType.ClassResolveResult result = ((PsiClassType)qualifierType).resolveGenerics();
@@ -401,22 +406,20 @@ public class CompleteReferenceExpression {
     private final SubstitutorComputer mySubstitutorComputer;
 
     private final Collection<String> myPreferredFieldNames; //Reference is inside classes with such fields so don't suggest properties with such names.
-    private final Set<String> myPropertyNames = new HashSet<String>();
-    private final Set<String> myLocalVars = new HashSet<String>();
-    private final Set<GrMethod> myProcessedMethodWithOptionalParams = new HashSet<GrMethod>();
+    private final Set<String> myPropertyNames = new HashSet<>();
+    private final Set<String> myLocalVars = new HashSet<>();
+    private final Set<GrMethod> myProcessedMethodWithOptionalParams = new HashSet<>();
 
     private List<GroovyResolveResult> myInapplicable;
 
     private boolean myIsEmpty = true;
 
+    @RequiredReadAction
     protected CompleteReferenceProcessor() {
       super(null, EnumSet.allOf(ResolveKind.class), myRefExpr, PsiType.EMPTY_ARRAY);
-      myConsumer = new Consumer<LookupElement>() {
-        @Override
-        public void accept(LookupElement element) {
-          myIsEmpty = false;
-          CompleteReferenceExpression.this.myConsumer.accept(element);
-        }
+      myConsumer = element -> {
+        myIsEmpty = false;
+        CompleteReferenceExpression.this.myConsumer.accept(element);
       };
       myPreferredFieldNames = addAllRestrictedProperties();
       mySkipPackages = shouldSkipPackages();
@@ -434,6 +437,7 @@ public class CompleteReferenceExpression {
       return myIsEmpty;
     }
 
+    @RequiredReadAction
     private boolean shouldSkipPackages() {
       if (PsiImplUtil.getRuntimeQualifier(myRefExpr) != null) {
         return false;
@@ -444,8 +448,9 @@ public class CompleteReferenceExpression {
     }
 
     @Override
+    @RequiredReadAction
     public boolean execute(@Nonnull PsiElement element, @Nonnull ResolveState state) {
-      if (element instanceof PsiMethod && ((PsiMethod)element).isConstructor()) return true;
+      if (element instanceof PsiMethod method && method.isConstructor()) return true;
       if (element instanceof PsiNamedElement) {
 
         PsiNamedElement namedElement = (PsiNamedElement)element;
@@ -467,6 +472,7 @@ public class CompleteReferenceExpression {
     }
 
     @Override
+    @RequiredReadAction
     public void accept(Object o) {
       if (!(o instanceof GroovyResolveResult)) {
         LOG.error(o);
@@ -475,7 +481,7 @@ public class CompleteReferenceExpression {
 
       GroovyResolveResult result = (GroovyResolveResult)o;
       if (!result.isStaticsOK()) {
-        if (myInapplicable == null) myInapplicable = ContainerUtil.newArrayList();
+        if (myInapplicable == null) myInapplicable = new ArrayList<>();
         myInapplicable.add(result);
         return;
       }
@@ -484,15 +490,15 @@ public class CompleteReferenceExpression {
       if (mySkipPackages && result.getElement() instanceof PsiPackage) return;
 
       PsiElement element = result.getElement();
-      if (element instanceof PsiVariable && !myMatcher.prefixMatches(((PsiVariable)element).getName())) {
+      if (element instanceof PsiVariable variable && !myMatcher.prefixMatches(variable.getName())) {
         return;
       }
 
-      if (element instanceof GrReflectedMethod) {
-        GrMethod base = ((GrReflectedMethod)element).getBaseMethod();
+      if (element instanceof GrReflectedMethod reflectedMethod) {
+        GrMethod base = reflectedMethod.getBaseMethod();
         if (!myProcessedMethodWithOptionalParams.add(base)) return;
 
-        result = PsiImplUtil.reflectedToBase(result, base, (GrReflectedMethod)element);
+        result = PsiImplUtil.reflectedToBase(result, base, reflectedMethod);
         element = base;
       }
 
@@ -519,15 +525,16 @@ public class CompleteReferenceExpression {
       }
     }
 
+    @RequiredReadAction
     private void processPropertyFromField(@Nonnull GrField field, @Nonnull GroovyResolveResult resolveResult) {
       if (field.getGetters().length != 0 || field.getSetter() != null || !myPropertyNames.add(field.getName()) || myIsMap) return;
 
       for (LookupElement element : GroovyCompletionUtil.createLookupElements(resolveResult, false, myMatcher, null)) {
         myConsumer.accept(((LookupElementBuilder)element).withIcon(JetgroovyIcons.Groovy.Property));
       }
-
     }
 
+    @RequiredReadAction
     private void processProperty(@Nonnull PsiMethod method, @Nonnull GroovyResolveResult resolveResult) {
       if (myIsMap) return;
       LookupElementBuilder lookup = createPropertyLookupElement(method, resolveResult, myMatcher);
@@ -541,6 +548,7 @@ public class CompleteReferenceExpression {
       }
     }
 
+    @RequiredReadAction
     private void processListenerProperties(@Nonnull PsiMethod method) {
       if (!method.getName().startsWith("add") || method.getParameterList().getParametersCount() != 1) return;
 
@@ -571,7 +579,7 @@ public class CompleteReferenceExpression {
     public GroovyResolveResult[] getCandidates() {
       if (!hasCandidates()) return GroovyResolveResult.EMPTY_ARRAY;
       GroovyResolveResult[] results = ResolveUtil.filterSameSignatureCandidates(getCandidatesInternal());
-      List<GroovyResolveResult> list = new ArrayList<GroovyResolveResult>(results.length);
+      List<GroovyResolveResult> list = new ArrayList<>(results.length);
       myPropertyNames.removeAll(myPreferredFieldNames);
 
       Set<String> usedFields = new HashSet<>();

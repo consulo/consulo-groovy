@@ -32,14 +32,8 @@ public class MvcModuleBuilder/** extends GroovyAwareModuleBuilder*/ {
     return myFramework;
   }
 
-  @Nullable
   @Override
-  public ModuleWizardStep modifySettingsStep(SettingsStep settingsStep) {
-    return new SdkSettingsStep(settingsStep, this, new Predicate<SdkTypeId>() {
-          @Override
-          public boolean test(SdkTypeId sdkType) {
-            return isSuitableSdkType(sdkType);
-          }
-        });
-  }  */
+  public @Nullable ModuleWizardStep modifySettingsStep(SettingsStep settingsStep) {
+    return new SdkSettingsStep(settingsStep, this, sdkType -> isSuitableSdkType(sdkType));
+  } */
 }

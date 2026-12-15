@@ -16,7 +16,6 @@
 package org.jetbrains.plugins.groovy.impl.gotoclass;
 
 import consulo.annotation.component.ExtensionImpl;
-import java.util.function.Predicate;
 import consulo.content.scope.SearchScope;
 import consulo.ide.navigation.GotoSymbolContributor;
 import consulo.language.psi.scope.GlobalSearchScope;
@@ -26,6 +25,8 @@ import consulo.language.psi.stub.StubIndex;
 import consulo.navigation.NavigationItem;
 import consulo.project.Project;
 import consulo.project.content.scope.ProjectAwareSearchScope;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrField;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrAnnotationMethod;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
@@ -33,9 +34,7 @@ import org.jetbrains.plugins.groovy.lang.psi.stubs.index.GrAnnotationMethodNameI
 import org.jetbrains.plugins.groovy.lang.psi.stubs.index.GrFieldNameIndex;
 import org.jetbrains.plugins.groovy.lang.psi.stubs.index.GrMethodNameIndex;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
-
+import java.util.function.Predicate;
 
 /**
  * @author ilyas
@@ -45,9 +44,10 @@ public class GroovyGoToSymbolContributor implements GotoSymbolContributor {
   @Override
   public void processNames(@Nonnull Predicate<String> processor, @Nonnull SearchScope scope, @Nullable IdFilter filter) {
     StubIndex index = StubIndex.getInstance();
-    if (!index.processAllKeys(GrFieldNameIndex.KEY, processor, (ProjectAwareSearchScope)scope, filter)) return;
-    if (!index.processAllKeys(GrMethodNameIndex.KEY, processor, (ProjectAwareSearchScope)scope, filter)) return;
-    if (!index.processAllKeys(GrAnnotationMethodNameIndex.KEY, processor, (ProjectAwareSearchScope)scope, filter)) return;
+    ProjectAwareSearchScope projectScope = (ProjectAwareSearchScope) scope;
+    if (!index.processAllKeys(GrFieldNameIndex.KEY, processor, projectScope, filter)) return;
+    if (!index.processAllKeys(GrMethodNameIndex.KEY, processor, projectScope, filter)) return;
+    if (!index.processAllKeys(GrAnnotationMethodNameIndex.KEY, processor, projectScope, filter)) return;
   }
 
   @Override

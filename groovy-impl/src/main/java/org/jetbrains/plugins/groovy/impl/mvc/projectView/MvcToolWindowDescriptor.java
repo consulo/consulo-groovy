@@ -13,9 +13,9 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-
 package org.jetbrains.plugins.groovy.impl.mvc.projectView;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.dumb.DumbAware;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiManager;
@@ -25,10 +25,10 @@ import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.project.ui.view.tree.ViewSettings;
 import consulo.project.ui.wm.ToolWindowFactory;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.ui.ex.toolWindow.ToolWindowAnchor;
 import consulo.ui.image.Image;
-import java.util.function.Predicate;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -36,81 +36,86 @@ import org.jetbrains.plugins.groovy.impl.mvc.MvcFramework;
 import org.jetbrains.plugins.groovy.impl.mvc.MvcModuleStructureUtil;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * @author peter
  */
 public abstract class MvcToolWindowDescriptor implements ToolWindowFactory, Predicate<Project>, DumbAware {
-  private final MvcFramework myFramework;
+    private final MvcFramework myFramework;
 
-  public MvcToolWindowDescriptor(MvcFramework framework) {
-    myFramework = framework;
-  }
+    public MvcToolWindowDescriptor(MvcFramework framework) {
+        myFramework = framework;
+    }
 
-  public MvcFramework getFramework() {
-    return myFramework;
-  }
+    public MvcFramework getFramework() {
+        return myFramework;
+    }
 
-  public void createToolWindowContent(Project project, ToolWindow toolWindow) {
-    toolWindow.setAvailable(true, null);
-    toolWindow.setToHideOnEmptyContent(true);
-    toolWindow.setTitle(myFramework.getDisplayName());
+    @Override
+    @RequiredUIAccess
+    public void createToolWindowContent(Project project, ToolWindow toolWindow) {
+        toolWindow.setAvailable(true, null);
+        toolWindow.setToHideOnEmptyContent(true);
+        toolWindow.setTitle(myFramework.getDisplayName());
 
-    MvcProjectViewPane view = new MvcProjectViewPane(project, this);
-    view.setup(toolWindow);
-  }
+        MvcProjectViewPane view = new MvcProjectViewPane(project, this);
+        view.setup(toolWindow);
+    }
 
-  @Override
-  public boolean test(Project project) {
-    return MvcModuleStructureUtil.hasModulesWithSupport(project, myFramework);
-  }
+    @Override
+    public boolean test(Project project) {
+        return MvcModuleStructureUtil.hasModulesWithSupport(project, myFramework);
+    }
 
-  public String getToolWindowId() {
-    return getToolWindowId(myFramework);
-  }
+    public String getToolWindowId() {
+        return getToolWindowId(myFramework);
+    }
 
-  public static String getToolWindowId(MvcFramework framework) {
-    return framework.getFrameworkName() + " View";
-  }
+    public static String getToolWindowId(MvcFramework framework) {
+        return framework.getFrameworkName() + " View";
+    }
 
-  @Nonnull
-  @Override
-  public LocalizeValue getDisplayName() {
-    return LocalizeValue.localizeTODO(myFramework.getDisplayName());
-  }
+    @Nonnull
+    @Override
+    public LocalizeValue getDisplayName() {
+        return LocalizeValue.localizeTODO(myFramework.getDisplayName());
+    }
 
-  @Nonnull
-  @Override
-  public Image getIcon() {
-    return myFramework.getToolWindowIcon();
-  }
+    @Nonnull
+    @Override
+    public Image getIcon() {
+        return myFramework.getToolWindowIcon();
+    }
 
-  @Nonnull
-  @Override
-  public String getId() {
-    return getToolWindowId();
-  }
+    @Nonnull
+    @Override
+    public String getId() {
+        return getToolWindowId();
+    }
 
-  @Nonnull
-  @Override
-  public ToolWindowAnchor getAnchor() {
-    return ToolWindowAnchor.RIGHT;
-  }
+    @Nonnull
+    @Override
+    public ToolWindowAnchor getAnchor() {
+        return ToolWindowAnchor.RIGHT;
+    }
 
-  public abstract void fillModuleChildren(List<AbstractTreeNode> result,
-                                          Module module,
-                                          ViewSettings viewSettings,
-                                          VirtualFile root);
+    public abstract void fillModuleChildren(
+        List<AbstractTreeNode> result,
+        Module module,
+        ViewSettings viewSettings,
+        VirtualFile root
+    );
 
-  public abstract Image getModuleNodeIcon();
+    public abstract Image getModuleNodeIcon();
 
-  @Nonnull
-  public abstract MvcProjectViewState getProjectViewState(Project project);
+    @Nonnull
+    public abstract MvcProjectViewState getProjectViewState(Project project);
 
-  @Nullable
-  protected static PsiDirectory findDirectory(Project project, VirtualFile root, @Nonnull String relativePath) {
-    VirtualFile file = root.findFileByRelativePath(relativePath);
-    return file == null ? null : PsiManager.getInstance(project).findDirectory(file);
-  }
-
+    @Nullable
+    @RequiredReadAction
+    protected static PsiDirectory findDirectory(Project project, VirtualFile root, @Nonnull String relativePath) {
+        VirtualFile file = root.findFileByRelativePath(relativePath);
+        return file == null ? null : PsiManager.getInstance(project).findDirectory(file);
+    }
 }

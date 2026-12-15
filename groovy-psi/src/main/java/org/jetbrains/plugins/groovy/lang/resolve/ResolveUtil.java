@@ -13,16 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.jetbrains.plugins.groovy.lang.resolve;
 
 import com.intellij.java.language.impl.psi.scope.NameHint;
-import com.intellij.java.language.psi.PsiElementFactory;
 import com.intellij.java.language.psi.*;
+import com.intellij.java.language.psi.PsiElementFactory;
 import com.intellij.java.language.psi.scope.JavaScopeProcessorEvent;
 import com.intellij.java.language.psi.util.InheritanceUtil;
 import com.intellij.java.language.psi.util.PsiUtil;
 import com.intellij.java.language.psi.util.TypeConversionUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.CachedValuesManager;
@@ -36,7 +36,8 @@ import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.PairProcessor;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.findUsages.LiteralConstructorReference;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
@@ -79,8 +80,6 @@ import org.jetbrains.plugins.groovy.lang.psi.util.GroovyCommonClassNames;
 import org.jetbrains.plugins.groovy.lang.psi.util.GroovyPropertyUtils;
 import org.jetbrains.plugins.groovy.lang.resolve.processors.*;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -137,26 +136,21 @@ public class ResolveUtil {
   }
 
   public static boolean doTreeWalkUp(@Nonnull PsiElement place,
-                                     @Nonnull final PsiElement originalPlace,
-                                     @Nonnull final PsiScopeProcessor processor,
-                                     @Nullable final PsiScopeProcessor nonCodeProcessor,
-                                     @Nonnull final ResolveState state) {
-    GrClosableBlock maxScope = nonCodeProcessor != null ? PsiTreeUtil.getParentOfType(place,
-                                                                                            GrClosableBlock.class,
-                                                                                            true,
-                                                                                            PsiFile.class) : null;
+                                     @Nonnull PsiElement originalPlace,
+                                     @Nonnull PsiScopeProcessor processor,
+                                     @Nullable PsiScopeProcessor nonCodeProcessor,
+                                     @Nonnull ResolveState state) {
+    GrClosableBlock maxScope = nonCodeProcessor != null
+      ? PsiTreeUtil.getParentOfType(place, GrClosableBlock.class, true, PsiFile.class)
+      : null;
 
-    return PsiTreeUtil.treeWalkUp(place, maxScope, new PairProcessor<PsiElement, PsiElement>() {
-      @Override
-      public boolean process(PsiElement scope, PsiElement lastParent) {
-        ProgressManager.checkCanceled();
-        if (!doProcessDeclarations(originalPlace, lastParent, scope, substituteProcessor(processor, scope),
-                                   nonCodeProcessor, state)) {
-          return false;
-        }
-        issueLevelChangeEvents(processor, scope);
-        return true;
+    return PsiTreeUtil.treeWalkUp(place, maxScope, (scope, lastParent) -> {
+      ProgressManager.checkCanceled();
+      if (!doProcessDeclarations(originalPlace, lastParent, scope, substituteProcessor(processor, scope), nonCodeProcessor, state)) {
+        return false;
       }
+      issueLevelChangeEvents(processor, scope);
+      return true;
     });
   }
 
@@ -200,6 +194,7 @@ public class ResolveUtil {
     }
   }
 
+  @RequiredReadAction
   static PsiScopeProcessor substituteProcessor(PsiScopeProcessor processor, PsiElement scope) {
     //hack for walking up in java code
     //java's processDeclarations don't check names so we should do it manually
@@ -272,6 +267,7 @@ public class ResolveUtil {
     return factory.createType(psiClass);
   }
 
+  @RequiredReadAction
   public static boolean processChildren(@Nonnull PsiElement element,
                                         @Nonnull PsiScopeProcessor processor,
                                         @Nonnull ResolveState state,
@@ -302,6 +298,7 @@ public class ResolveUtil {
     return nameHint.getName(ResolveState.initial());
   }
 
+  @RequiredReadAction
   public static boolean processElement(@Nonnull PsiScopeProcessor processor,
                                        @Nonnull PsiNamedElement namedElement,
                                        @Nonnull ResolveState state) {
@@ -327,8 +324,8 @@ public class ResolveUtil {
                                                          @Nonnull ResolveState state,
                                                          @Nonnull PsiElement place) {
     type = TypesUtil.boxPrimitiveType(type, place.getManager(), place.getResolveScope());
-    if (type instanceof PsiClassType) {
-      PsiClassType.ClassResolveResult resolveResult = ((PsiClassType)type).resolveGenerics();
+    if (type instanceof PsiClassType classType) {
+      PsiClassType.ClassResolveResult resolveResult = classType.resolveGenerics();
       PsiClass psiClass = resolveResult.getElement();
       PsiSubstitutor substitutor = state.get(PsiSubstitutor.KEY);
       state = state.put(PsiSubstitutor.KEY, substitutor.putAll(resolveResult.getSubstitutor()));
@@ -338,27 +335,18 @@ public class ResolveUtil {
         }
       }
     }
-    if (!processCategoryMembers(place, nonCodeProcessor, state)) {
-      return false;
-    }
-    if (!processNonCodeMembers(type, nonCodeProcessor, place, state)) {
-      return false;
-    }
-    return true;
+    return processCategoryMembers(place, nonCodeProcessor, state)
+      && processNonCodeMembers(type, nonCodeProcessor, place, state);
   }
 
   public static boolean processNonCodeMembers(@Nonnull PsiType type,
                                               @Nonnull PsiScopeProcessor processor,
                                               @Nonnull PsiElement place,
                                               @Nonnull ResolveState state) {
-    if (type instanceof PsiEllipsisType) {
-      type = ((PsiEllipsisType)type).toArrayType();
+    if (type instanceof PsiEllipsisType ellipsisType) {
+      type = ellipsisType.toArrayType();
     }
-    if (!NonCodeMembersContributor.runContributors(type, processor, place, state)) {
-      return false;
-    }
-
-    return true;
+    return NonCodeMembersContributor.runContributors(type, processor, place, state);
   }
 
   private static final Key<PsiType> COMPARABLE = Key.create(CommonClassNames.JAVA_LANG_COMPARABLE);
@@ -401,15 +389,15 @@ public class ResolveUtil {
     return type;
   }
 
-  public static Map<String, PsiType> getAllSuperTypes(@Nonnull PsiType base, final Project project) {
+  public static Map<String, PsiType> getAllSuperTypes(@Nonnull PsiType base, Project project) {
     Map<String, Map<String, PsiType>> cache = CachedValuesManager.getManager(project).getCachedValue
-      (project, new CachedValueProvider<Map<String, Map<String, PsiType>>>() {
-        @Override
-        public Result<Map<String, Map<String, PsiType>>> compute() {
-          Map<String, Map<String, PsiType>> result = new ConcurrentHashMap<String, Map<String, PsiType>>();
-          return Result.create(result, PsiModificationTracker.MODIFICATION_COUNT,
-                               ProjectRootManager.getInstance(project));
-        }
+      (project, () -> {
+        Map<String, Map<String, PsiType>> result = new ConcurrentHashMap<>();
+        return CachedValueProvider.Result.create(
+          result,
+          PsiModificationTracker.MODIFICATION_COUNT,
+          ProjectRootManager.getInstance(project)
+        );
       });
 
     PsiClass cls = PsiUtil.resolveClassInType(base);

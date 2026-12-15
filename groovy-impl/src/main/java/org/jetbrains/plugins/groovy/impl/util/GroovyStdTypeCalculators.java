@@ -17,63 +17,69 @@ package org.jetbrains.plugins.groovy.impl.util;
 
 import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.PsiType;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.RecursionManager;
-import consulo.ide.impl.idea.openapi.util.NullableComputable;
-import consulo.util.lang.function.PairFunction;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.arguments.GrArgumentList;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.blocks.GrClosableBlock;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrMethodCall;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 
+import java.util.function.BiFunction;
+
 /**
  * @author Sergey Evdokimov
  */
 public class GroovyStdTypeCalculators {
-  private GroovyStdTypeCalculators() {
-  }
+    private GroovyStdTypeCalculators() {
+    }
 
-  public static class ClosureTypeExtractor implements PairFunction<GrMethodCall, PsiMethod, PsiType> {
-    @Override
-    public PsiType fun(GrMethodCall methodCall, PsiMethod method) {
-      GrExpression[] allArguments = PsiUtil.getAllArguments(methodCall);
-      GrClosableBlock closure = null;
-
-      for (GrExpression argument : allArguments) {
-        if (argument instanceof GrClosableBlock) {
-          closure = (GrClosableBlock)argument;
-          break;
-        }
-      }
-
-      if (closure == null) return null;
-
-      final GrClosableBlock finalClosure = closure;
-
-      return RecursionManager.doPreventingRecursion(methodCall, true, new NullableComputable<PsiType>() {
+    public static class ClosureTypeExtractor implements BiFunction<GrMethodCall, PsiMethod, PsiType> {
         @Override
-        public PsiType compute() {
-          PsiType returnType = finalClosure.getReturnType();
-          if (returnType == PsiType.VOID) return null;
-          return returnType;
+        @RequiredReadAction
+        public PsiType apply(GrMethodCall methodCall, PsiMethod method) {
+            GrExpression[] allArguments = PsiUtil.getAllArguments(methodCall);
+            GrClosableBlock closure = null;
+
+            for (GrExpression argument : allArguments) {
+                if (argument instanceof GrClosableBlock) {
+                    closure = (GrClosableBlock) argument;
+                    break;
+                }
+            }
+
+            if (closure == null) {
+                return null;
+            }
+
+            GrClosableBlock finalClosure = closure;
+
+            return RecursionManager.doPreventingRecursion(
+                methodCall,
+                true,
+                () -> {
+                    PsiType returnType = finalClosure.getReturnType();
+                    return returnType == PsiType.VOID ? null : returnType;
+                }
+            );
         }
-      });
     }
-  }
 
-  public static class TypeSameAsFirstArgument implements PairFunction<GrMethodCall, PsiMethod, PsiType>
-  {
+    public static class TypeSameAsFirstArgument implements BiFunction<GrMethodCall, PsiMethod, PsiType> {
+        @Override
+        @RequiredReadAction
+        public PsiType apply(GrMethodCall methodCall, PsiMethod method) {
+            GrArgumentList argumentList = methodCall.getArgumentList();
+            if (argumentList == null) {
+                return null;
+            }
 
-    @Override
-    public PsiType fun(GrMethodCall methodCall, PsiMethod method) {
-      GrArgumentList argumentList = methodCall.getArgumentList();
-      if (argumentList == null) return null;
+            GrExpression[] arguments = argumentList.getExpressionArguments();
+            if (arguments.length == 0) {
+                return null;
+            }
 
-      GrExpression[] arguments = argumentList.getExpressionArguments();
-      if (arguments.length == 0) return null;
-
-      return arguments[0].getType();
+            return arguments[0].getType();
+        }
     }
-  }
-
 }

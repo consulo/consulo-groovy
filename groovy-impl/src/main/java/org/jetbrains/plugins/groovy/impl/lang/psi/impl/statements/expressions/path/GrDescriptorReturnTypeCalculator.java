@@ -30,28 +30,25 @@ import jakarta.annotation.Nonnull;
  */
 @ExtensionImpl
 public class GrDescriptorReturnTypeCalculator extends GrCallExpressionTypeCalculator {
-
-  @Override
-  public PsiType calculateReturnType(@Nonnull GrMethodCall callExpression, @Nonnull PsiMethod method) {
-    for (GroovyMethodInfo methodInfo : GroovyMethodInfo.getInfos(method)) {
-      String returnType = methodInfo.getReturnType();
-      if (returnType != null) {
-        if (methodInfo.isApplicable(method)) {
-          return JavaPsiFacade.getElementFactory(callExpression.getProject()).createTypeFromText(returnType, callExpression);
-        }
-      }
-      else {
-        if (methodInfo.isReturnTypeCalculatorDefined()) {
-          if (methodInfo.isApplicable(method)) {
-            PsiType result = methodInfo.getReturnTypeCalculator().fun(callExpression, method);
-            if (result != null) {
-              return result;
+    @Override
+    public PsiType calculateReturnType(@Nonnull GrMethodCall callExpression, @Nonnull PsiMethod method) {
+        for (GroovyMethodInfo methodInfo : GroovyMethodInfo.getInfos(method)) {
+            String returnType = methodInfo.getReturnType();
+            if (returnType != null) {
+                if (methodInfo.isApplicable(method)) {
+                    return JavaPsiFacade.getElementFactory(callExpression.getProject()).createTypeFromText(returnType, callExpression);
+                }
             }
-          }
+            else {
+                if (methodInfo.isReturnTypeCalculatorDefined() && methodInfo.isApplicable(method)) {
+                    PsiType result = methodInfo.getReturnTypeCalculator().apply(callExpression, method);
+                    if (result != null) {
+                        return result;
+                    }
+                }
+            }
         }
-      }
-    }
 
-    return null;
-  }
+        return null;
+    }
 }

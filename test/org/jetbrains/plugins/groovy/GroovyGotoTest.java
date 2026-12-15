@@ -13,11 +13,9 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-
 package org.jetbrains.plugins.groovy;
 
 import com.intellij.codeInsight.TargetElementUtilBase;
-import java.util.function.Predicate;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiElement;
 import com.intellij.java.language.psi.PsiMethod;
@@ -25,6 +23,8 @@ import com.intellij.testFramework.fixtures.LightCodeInsightFixtureTestCase;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.params.GrParameter;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
 import org.jetbrains.plugins.groovy.util.TestUtils;
+
+import java.util.function.Predicate;
 
 /**
  * @author Maxim.Medvedev
@@ -43,71 +43,40 @@ public class GroovyGotoTest extends LightCodeInsightFixtureTestCase {
     for (String file : files) {
       myFixture.configureByFile(file);
     }
-    final TargetElementUtilBase targetUtil = TargetElementUtilBase.getInstance();
-    final PsiElement target = TargetElementUtilBase.findTargetElement(myFixture.getEditor(), targetUtil.getReferenceSearchFlags());
+    TargetElementUtilBase targetUtil = TargetElementUtilBase.getInstance();
+    PsiElement target = TargetElementUtilBase.findTargetElement(myFixture.getEditor(), targetUtil.getReferenceSearchFlags());
     assertTrue(verifier.test(target));
   }
 
   public void testNewExpression() throws Throwable {
-    doTest(new Predicate<PsiElement>() {
-      @Override
-      public boolean test(PsiElement element) {
-        return element instanceof GrMethod && ((GrMethod)element).isConstructor() && ((GrMethod)element).getParameters().length == 0;
-      }
-    });
+    doTest(element -> element instanceof GrMethod method && method.isConstructor() && method.getParameters().length == 0);
   }
 
   public void testNewExpressionWithNamedArgs() throws Throwable {
-    doTest(new Predicate<PsiElement>() {
-      @Override
-      public boolean test(PsiElement element) {
-        return element instanceof PsiClass;
-      }
-    });
+    doTest(element -> element instanceof PsiClass);
   }
 
   public void testNewExpressionWithMapParameter() throws Throwable {
-    doTest(new Predicate<PsiElement>() {
-      @Override
-      public boolean test(PsiElement element) {
-        return element instanceof GrMethod && ((GrMethod)element).isConstructor() && ((GrMethod)element).getParameters().length == 1;
-      }
-    });
+    doTest(element -> element instanceof GrMethod method && method.isConstructor() && method.getParameters().length == 1);
   }
 
   public void testNewExpressionWithAnonymousClass() throws Throwable {
-    doTest(new Predicate<PsiElement>() {
-      @Override
-      public boolean test(PsiElement element) {
-        return element instanceof GrMethod && ((GrMethod)element).isConstructor() && ((GrMethod)element).getParameters().length == 2;
-      }
-    });
+    doTest(element -> element instanceof GrMethod method && method.isConstructor() && method.getParameters().length == 2);
   }
 
   public void testGroovyDocParameter1() throws Throwable {
-    doTest(new Predicate<PsiElement>() {
-      @Override
-      public boolean test(PsiElement element) {
-        return element instanceof GrParameter && ((GrParameter)element).getName().equals("x");
-      }
-    });
+    doTest(element -> element instanceof GrParameter param && param.getName().equals("x"));
   }
 
   public void testGroovyDocParameter2() throws Throwable {
-    doTest(new Predicate<PsiElement>() {
-      @Override
-      public boolean test(PsiElement element) {
-        return element instanceof GrParameter && ((GrParameter)element).getName().equals("x");
-      }
-    });
+    doTest(element -> element instanceof GrParameter param && param.getName().equals("x"));
   }
 
   public void testConstructorWithSuperClassSameName() {
-    doTest(new Predicate<PsiElement>() {
-      @Override
-      public boolean test(PsiElement element) {
-        return element instanceof PsiMethod && "p2.MyClass".equals(((PsiMethod)element).getContainingClass().getQualifiedName());
-      }
-    }, "p/MyClass.groovy", "p2/MyClass.groovy");
+    doTest(
+      element -> element instanceof PsiMethod method && "p2.MyClass".equals(method.getContainingClass().getQualifiedName()),
+      "p/MyClass.groovy",
+      "p2/MyClass.groovy"
+    );
   }
 }

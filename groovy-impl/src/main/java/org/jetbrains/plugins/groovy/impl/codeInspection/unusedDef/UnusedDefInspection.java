@@ -15,8 +15,8 @@
  */
 package org.jetbrains.plugins.groovy.impl.codeInspection.unusedDef;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
-import java.util.function.Predicate;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyInspectionLocalize;
 import consulo.language.ast.IElementType;
@@ -24,7 +24,6 @@ import consulo.language.editor.inspection.ProblemHighlightType;
 import consulo.language.editor.inspection.ProblemsHolder;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.language.psi.PsiReference;
 import consulo.language.psi.scope.LocalSearchScope;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.localize.LocalizeValue;
@@ -56,7 +55,6 @@ import org.jetbrains.plugins.groovy.lang.psi.dataFlow.reachingDefs.ReachingDefin
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /**
@@ -84,17 +82,18 @@ public class UnusedDefInspection extends GroovyLocalInspectionBase {
         return "GroovyUnusedAssignment";
     }
 
+    @Override
     protected void check(GrControlFlowOwner owner, final ProblemsHolder problemsHolder, Object inspectionState) {
-        final Instruction[] flow = owner.getControlFlow();
+        Instruction[] flow = owner.getControlFlow();
         ReachingDefinitionsDfaInstance dfaInstance = new ReachingDefinitionsDfaInstance(flow);
         ReachingDefinitionsSemilattice lattice = new ReachingDefinitionsSemilattice();
-        DFAEngine<DefinitionMap> engine = new DFAEngine<DefinitionMap>(flow, dfaInstance, lattice);
+        DFAEngine<DefinitionMap> engine = new DFAEngine<>(flow, dfaInstance, lattice);
         List<DefinitionMap> dfaResult = engine.performDFAWithTimeout();
         if (dfaResult == null) {
             return;
         }
 
-        final IntSet unusedDefs = IntSets.newHashSet();
+        IntSet unusedDefs = IntSets.newHashSet();
         for (Instruction instruction : flow) {
             if (instruction instanceof ReadWriteVariableInstruction && ((ReadWriteVariableInstruction) instruction).isWrite()) {
                 unusedDefs.add(instruction.num());
@@ -102,57 +101,47 @@ public class UnusedDefInspection extends GroovyLocalInspectionBase {
         }
 
         for (int i = 0; i < dfaResult.size(); i++) {
-            Instruction instruction = flow[i];
-            if (instruction instanceof ReadWriteVariableInstruction) {
-                ReadWriteVariableInstruction varInst = (ReadWriteVariableInstruction) instruction;
-                if (!varInst.isWrite()) {
-                    final String varName = varInst.getVariableName();
-                    DefinitionMap e = dfaResult.get(i);
-                    e.forEachValue(new Consumer<IntSet>() {
-                        public void accept(IntSet reaching) {
-                            reaching.forEach(new IntConsumer() {
-                                public void accept(int defNum) {
-                                    String defName = ((ReadWriteVariableInstruction) flow[defNum]).getVariableName();
-                                    if (varName.equals(defName)) {
-                                        unusedDefs.remove(defNum);
-                                    }
-                                }
-                            });
-                        }
-                    });
-                }
+            if (flow[i] instanceof ReadWriteVariableInstruction varInst && !varInst.isWrite()) {
+                String varName = varInst.getVariableName();
+                DefinitionMap e = dfaResult.get(i);
+                e.forEachValue(reaching -> reaching.forEach((IntConsumer) defNum -> {
+                    String defName = ((ReadWriteVariableInstruction) flow[defNum]).getVariableName();
+                    if (varName.equals(defName)) {
+                        unusedDefs.remove(defNum);
+                    }
+                }));
             }
         }
 
         final Set<PsiElement> checked = new HashSet<>();
 
-        unusedDefs.forEach(new IntConsumer() {
-            public void accept(int num) {
-                ReadWriteVariableInstruction instruction = (ReadWriteVariableInstruction) flow[num];
-                PsiElement element = instruction.getElement();
-                process(element, checked, problemsHolder, GroovyInspectionLocalize.unusedAssignmentTooltip().get());
-            }
+        unusedDefs.forEach(num -> {
+            ReadWriteVariableInstruction instruction = (ReadWriteVariableInstruction) flow[num];
+            PsiElement element = instruction.getElement();
+            process(element, checked, problemsHolder, GroovyInspectionLocalize.unusedAssignmentTooltip());
         });
 
         owner.accept(new GroovyRecursiveElementVisitor() {
             @Override
+            @RequiredReadAction
             public void visitVariable(GrVariable variable) {
                 if (checked.contains(variable) || variable.getInitializerGroovy() != null) {
                     return;
                 }
 
                 if (ReferencesSearch.search(variable).findFirst() == null) {
-                    process(variable, checked, problemsHolder, GroovyInspectionLocalize.unusedVariable().get());
+                    process(variable, checked, problemsHolder, GroovyInspectionLocalize.unusedVariable());
                 }
             }
         });
     }
 
+    @RequiredReadAction
     private static void process(
         @Nullable PsiElement element,
         Set<PsiElement> checked,
         ProblemsHolder problemsHolder,
-        String message
+        LocalizeValue message
     ) {
         if (element == null) {
             return;
@@ -161,8 +150,10 @@ public class UnusedDefInspection extends GroovyLocalInspectionBase {
             return;
         }
         if (isLocalAssignment(element) && isUsedInTopLevelFlowOnly(element) && !isIncOrDec(element)) {
-            PsiElement toHighlight = getHighlightElement(element);
-            problemsHolder.registerProblem(toHighlight, message, ProblemHighlightType.LIKE_UNUSED_SYMBOL);
+            problemsHolder.newProblem(message)
+                .range(getHighlightElement(element))
+                .highlightType(ProblemHighlightType.LIKE_UNUSED_SYMBOL)
+                .create();
         }
     }
 
@@ -196,20 +187,18 @@ public class UnusedDefInspection extends GroovyLocalInspectionBase {
         return type == GroovyTokenTypes.mINC || type == GroovyTokenTypes.mDEC;
     }
 
+    @RequiredReadAction
     private static boolean isUsedInTopLevelFlowOnly(PsiElement element) {
         GrVariable var = null;
-        if (element instanceof GrVariable) {
-            var = (GrVariable) element;
+        if (element instanceof GrVariable variable) {
+            var = variable;
         }
-        else if (element instanceof GrReferenceExpression) {
-            PsiElement resolved = ((GrReferenceExpression) element).resolve();
-            if (resolved instanceof GrVariable) {
-                var = (GrVariable) resolved;
-            }
+        else if (element instanceof GrReferenceExpression ref && ref.resolve() instanceof GrVariable variable) {
+            var = variable;
         }
 
         if (var != null) {
-            final GroovyPsiElement scope = ControlFlowUtils.findControlFlowOwner(var);
+            GroovyPsiElement scope = ControlFlowUtils.findControlFlowOwner(var);
             if (scope == null) {
                 PsiFile file = var.getContainingFile();
                 if (file == null) {
@@ -226,23 +215,20 @@ public class UnusedDefInspection extends GroovyLocalInspectionBase {
                 }
             }
 
-            return ReferencesSearch.search(var, new LocalSearchScope(scope)).forEach(new Predicate<PsiReference>() {
-                public boolean test(PsiReference ref) {
-                    return ControlFlowUtils.findControlFlowOwner(ref.getElement()) == scope;
-                }
-            });
+            return ReferencesSearch.search(var, new LocalSearchScope(scope))
+                .forEach(ref -> ControlFlowUtils.findControlFlowOwner(ref.getElement()) == scope);
         }
 
         return true;
     }
 
-
+    @RequiredReadAction
     private static boolean isLocalAssignment(PsiElement element) {
-        if (element instanceof GrVariable) {
-            return isLocalVariable((GrVariable) element, false);
+        if (element instanceof GrVariable variable) {
+            return isLocalVariable(variable, false);
         }
-        else if (element instanceof GrReferenceExpression) {
-            PsiElement resolved = ((GrReferenceExpression) element).resolve();
+        else if (element instanceof GrReferenceExpression ref) {
+            PsiElement resolved = ref.resolve();
             return resolved instanceof GrVariable && isLocalVariable((GrVariable) resolved, true);
         }
 
@@ -253,6 +239,7 @@ public class UnusedDefInspection extends GroovyLocalInspectionBase {
         return !(var instanceof GrField || var instanceof GrParameter && !parametersAllowed);
     }
 
+    @Override
     public boolean isEnabledByDefault() {
         return true;
     }

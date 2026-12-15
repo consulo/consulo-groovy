@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.jetbrains.plugins.groovy.lang.psi.util;
 
 import com.intellij.java.language.LanguageLevel;
@@ -24,9 +23,9 @@ import com.intellij.java.language.psi.infos.CandidateInfo;
 import com.intellij.java.language.psi.util.MethodSignature;
 import com.intellij.java.language.psi.util.PsiUtil;
 import com.intellij.java.language.psi.util.TypeConversionUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.RecursionManager;
-import consulo.application.util.function.Computable;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiModificationTracker;
 import consulo.language.psi.resolve.PsiScopeProcessor;
@@ -37,8 +36,7 @@ import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
-import java.util.function.Predicate;
-import org.jetbrains.annotations.NonNls;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifierList;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotation;
@@ -62,10 +60,10 @@ import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GrScriptField;
 import org.jetbrains.plugins.groovy.lang.resolve.CollectClassMembersUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.ResolveUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.processors.ClassHint;
+import org.jspecify.annotations.Nullable;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * @author Maxim.Medvedev
@@ -73,18 +71,14 @@ import java.util.*;
 public class GrClassImplUtil {
   private static final Logger LOG = Logger.getInstance(GrClassImplUtil.class);
 
-  private static final Predicate<PsiClassType> IS_GROOVY_OBJECT = new Predicate<PsiClassType>() {
-    @Override
-    public boolean test(PsiClassType psiClassType) {
-      return TypesUtil.isClassType(psiClassType, GroovyCommonClassNames.DEFAULT_BASE_CLASS_NAME);
-    }
-  };
+  private static final Predicate<PsiClassType> IS_GROOVY_OBJECT =
+    psiClassType -> TypesUtil.isClassType(psiClassType, GroovyCommonClassNames.DEFAULT_BASE_CLASS_NAME);
 
   private GrClassImplUtil() {
   }
 
-  @Nullable
-  public static PsiClass findInnerClassByName(GrTypeDefinition grType, String name, boolean checkBases) {
+  @RequiredReadAction
+  public static @Nullable PsiClass findInnerClassByName(GrTypeDefinition grType, String name, boolean checkBases) {
     if (!checkBases) {
       for (PsiClass inner : grType.getInnerClasses()) {
         if (name.equals(inner.getName())) {
@@ -100,8 +94,7 @@ public class GrClassImplUtil {
     }
   }
 
-  @Nullable
-  public static PsiClass getSuperClass(GrTypeDefinition grType) {
+  public static @Nullable PsiClass getSuperClass(GrTypeDefinition grType) {
     PsiClassType[] extendsList = grType.getExtendsListTypes();
     if (extendsList.length == 0) {
       return getBaseClass(grType);
@@ -110,15 +103,12 @@ public class GrClassImplUtil {
     return superClass != null ? superClass : getBaseClass(grType);
   }
 
-  @Nullable
-  public static PsiClass getBaseClass(GrTypeDefinition grType) {
+  public static @Nullable PsiClass getBaseClass(GrTypeDefinition grType) {
     if (grType.isEnum()) {
-      return JavaPsiFacade.getInstance(grType.getProject()).findClass(CommonClassNames.JAVA_LANG_ENUM,
-                                                                      grType.getResolveScope());
+      return JavaPsiFacade.getInstance(grType.getProject()).findClass(CommonClassNames.JAVA_LANG_ENUM, grType.getResolveScope());
     }
     else {
-      return JavaPsiFacade.getInstance(grType.getProject()).findClass(CommonClassNames.JAVA_LANG_OBJECT,
-                                                                      grType.getResolveScope());
+      return JavaPsiFacade.getInstance(grType.getProject()).findClass(CommonClassNames.JAVA_LANG_OBJECT, grType.getResolveScope());
     }
   }
 
@@ -149,15 +139,13 @@ public class GrClassImplUtil {
 
   @Nonnull
   public static PsiClassType[] getImplementsListTypes(GrTypeDefinition grType) {
-    Set<PsiClass> visited = new HashSet<PsiClass>();
-    List<PsiClassType> result = new ArrayList<PsiClassType>();
+    Set<PsiClass> visited = new HashSet<>();
+    List<PsiClassType> result = new ArrayList<>();
     getImplementListsInner(grType, result, visited);
     return result.toArray(new PsiClassType[result.size()]);
   }
 
-  private static void getImplementListsInner(GrTypeDefinition grType,
-                                             List<PsiClassType> result,
-                                             Set<PsiClass> visited) {
+  private static void getImplementListsInner(GrTypeDefinition grType, List<PsiClassType> result, Set<PsiClass> visited) {
     if (!visited.add(grType)) {
       return;
     }
@@ -176,49 +164,43 @@ public class GrClassImplUtil {
     }
   }
 
-  @Nullable
-  private static List<PsiClassType> getImplementsFromDelegate(@Nonnull final GrTypeDefinition grType,
-                                                              final Set<PsiClass> visited) {
-    return RecursionManager.doPreventingRecursion(grType, true, new Computable<List<PsiClassType>>() {
-      @Override
-      public List<PsiClassType> compute() {
-        List<PsiClassType> result = new ArrayList<PsiClassType>();
-        GrField[] fields = grType.getCodeFields();
-        for (GrField field : fields) {
-          PsiAnnotation delegate = PsiImplUtil.getAnnotation(field,
-                                                                   GroovyCommonClassNames.GROOVY_LANG_DELEGATE);
-          if (delegate == null) {
-            continue;
-          }
-
-          boolean shouldImplement = shouldImplementDelegatedInterfaces(delegate);
-          if (!shouldImplement) {
-            continue;
-          }
-
-          PsiType type = field.getDeclaredType();
-          if (!(type instanceof PsiClassType)) {
-            continue;
-          }
-
-          PsiClass psiClass = ((PsiClassType)type).resolve();
-          if (psiClass == null) {
-            continue;
-          }
-
-          if (psiClass instanceof GrTypeDefinition) {
-            getImplementListsInner((GrTypeDefinition)psiClass, result, visited);
-          }
-          else {
-            result.addAll(Arrays.asList(psiClass.getImplementsListTypes()));
-          }
-          if (psiClass.isInterface()) {
-            result.add((PsiClassType)type);
-          }
+  private static @Nullable List<PsiClassType> getImplementsFromDelegate(@Nonnull GrTypeDefinition grType, Set<PsiClass> visited) {
+    return RecursionManager.doPreventingRecursion(grType, true, () -> {
+      List<PsiClassType> result = new ArrayList<>();
+      GrField[] fields = grType.getCodeFields();
+      for (GrField field : fields) {
+        PsiAnnotation delegate = PsiImplUtil.getAnnotation(field, GroovyCommonClassNames.GROOVY_LANG_DELEGATE);
+        if (delegate == null) {
+          continue;
         }
-        return result;
 
+        boolean shouldImplement = shouldImplementDelegatedInterfaces(delegate);
+        if (!shouldImplement) {
+          continue;
+        }
+
+        PsiType type = field.getDeclaredType();
+        if (!(type instanceof PsiClassType)) {
+          continue;
+        }
+
+        PsiClass psiClass = ((PsiClassType)type).resolve();
+        if (psiClass == null) {
+          continue;
+        }
+
+        if (psiClass instanceof GrTypeDefinition) {
+          getImplementListsInner((GrTypeDefinition)psiClass, result, visited);
+        }
+        else {
+          result.addAll(Arrays.asList(psiClass.getImplementsListTypes()));
+        }
+        if (psiClass.isInterface()) {
+          result.add((PsiClassType)type);
+        }
       }
+      return result;
+
     });
   }
 
@@ -246,21 +228,19 @@ public class GrClassImplUtil {
   @Nonnull
   public static PsiMethod[] getAllMethods(final GrTypeDefinition grType) {
     return LanguageCachedValueUtil.getCachedValue(grType, new CachedValueProvider<PsiMethod[]>() {
-      @Nullable
       @Override
-      public Result<PsiMethod[]> compute() {
-        List<PsiMethod> list = ContainerUtil.newArrayList();
-        getAllMethodsInner(grType, list, new HashSet<PsiClass>());
-        return Result.create(list.toArray(new PsiMethod[list.size()]),
-                             PsiModificationTracker.MODIFICATION_COUNT, grType);
+      public @Nullable Result<PsiMethod[]> compute() {
+        List<PsiMethod> list = new ArrayList<>();
+        getAllMethodsInner(grType, list, new HashSet<>());
+        return Result.create(list.toArray(new PsiMethod[list.size()]), PsiModificationTracker.MODIFICATION_COUNT, grType);
       }
     });
   }
 
   @Nonnull
   public static List<PsiMethod> getAllMethods(Collection<? extends PsiClass> classes) {
-    List<PsiMethod> allMethods = new ArrayList<PsiMethod>();
-    HashSet<PsiClass> visited = new HashSet<PsiClass>();
+    List<PsiMethod> allMethods = new ArrayList<>();
+    HashSet<PsiClass> visited = new HashSet<>();
 
     for (PsiClass psiClass : classes) {
       getAllMethodsInner(psiClass, allMethods, visited);
@@ -293,7 +273,7 @@ public class GrClassImplUtil {
 
   public static PsiClass[] getInterfaces(GrTypeDefinition grType) {
     PsiClassType[] implementsListTypes = grType.getImplementsListTypes();
-    List<PsiClass> result = new ArrayList<PsiClass>(implementsListTypes.length);
+    List<PsiClass> result = new ArrayList<>(implementsListTypes.length);
     for (PsiClassType type : implementsListTypes) {
       PsiClass psiClass = type.resolve();
       if (psiClass != null) {
@@ -306,7 +286,7 @@ public class GrClassImplUtil {
   @Nonnull
   public static PsiClass[] getSupers(GrTypeDefinition grType) {
     PsiClassType[] superTypes = grType.getSuperTypes();
-    List<PsiClass> result = new ArrayList<PsiClass>();
+    List<PsiClass> result = new ArrayList<>();
     for (PsiClassType superType : superTypes) {
       PsiClass superClass = superType.resolve();
       if (superClass != null) {
@@ -317,6 +297,7 @@ public class GrClassImplUtil {
     return result.toArray(new PsiClass[result.size()]);
   }
 
+  @RequiredReadAction
   public static boolean processDeclarations(@Nonnull GrTypeDefinition grType,
                                             @Nonnull PsiScopeProcessor processor,
                                             @Nonnull ResolveState state,
@@ -341,8 +322,8 @@ public class GrClassImplUtil {
     PsiSubstitutor substitutor = state.get(PsiSubstitutor.KEY);
     PsiElementFactory factory = JavaPsiFacade.getElementFactory(place.getProject());
 
-    boolean processInstanceMethods = (ResolveUtil.shouldProcessMethods(classHint) || ResolveUtil
-      .shouldProcessProperties(classHint)) && shouldProcessInstanceMembers(grType, lastParent);
+    boolean processInstanceMethods = (ResolveUtil.shouldProcessMethods(classHint) || ResolveUtil.shouldProcessProperties(classHint))
+      && shouldProcessInstanceMembers(grType, lastParent);
 
     LanguageLevel level = PsiUtil.getLanguageLevel(place);
     if (ResolveUtil.shouldProcessProperties(classHint)) {
@@ -350,14 +331,13 @@ public class GrClassImplUtil {
       if (name != null) {
         CandidateInfo fieldInfo = fieldsMap.get(name);
         if (fieldInfo != null) {
-          if (!processField(grType, processor, state, place, processInstanceMethods, substitutor, factory,
-                            level, fieldInfo)) {
+          if (!processField(grType, processor, state, place, processInstanceMethods, substitutor, factory, level, fieldInfo)) {
             return false;
           }
         }
         else if (grType.isTrait() && lastParent != null) {
           PsiField field = findFieldByName(grType, name, false, true);
-          if (field != null && field.hasModifierProperty(PsiModifier.PUBLIC)) {
+          if (field != null && field.isPublic()) {
             if (!processField(grType, processor, state, place, processInstanceMethods, substitutor,
                               factory, level, new CandidateInfo(field, PsiSubstitutor.EMPTY))) {
               return false;
@@ -367,14 +347,13 @@ public class GrClassImplUtil {
       }
       else {
         for (CandidateInfo info : fieldsMap.values()) {
-          if (!processField(grType, processor, state, place, processInstanceMethods, substitutor, factory,
-                            level, info)) {
+          if (!processField(grType, processor, state, place, processInstanceMethods, substitutor, factory, level, info)) {
             return false;
           }
         }
         if (grType.isTrait() && lastParent != null) {
           for (PsiField field : CollectClassMembersUtil.getFields(grType, true)) {
-            if (field.hasModifierProperty(PsiModifier.PUBLIC)) {
+            if (field.isPublic()) {
               if (!processField(grType, processor, state, place, processInstanceMethods, substitutor,
                                 factory, level, new CandidateInfo(field, PsiSubstitutor.EMPTY))) {
                 return false;
@@ -426,7 +405,6 @@ public class GrClassImplUtil {
         }
       }
     }
-
 
     return true;
   }
@@ -481,8 +459,7 @@ public class GrClassImplUtil {
     return processor.execute(method, state.put(PsiSubstitutor.KEY, finalSubstitutor));
   }
 
-  private static boolean shouldProcessInstanceMembers(@Nonnull GrTypeDefinition grType,
-                                                      @Nullable PsiElement lastParent) {
+  private static boolean shouldProcessInstanceMembers(@Nonnull GrTypeDefinition grType, @Nullable PsiElement lastParent) {
     if (lastParent != null) {
       GrModifierList modifierList = grType.getModifierList();
       if (modifierList != null && modifierList.findAnnotation(GroovyCommonClassNames.GROOVY_LANG_CATEGORY) !=
@@ -498,38 +475,35 @@ public class GrClassImplUtil {
       return true;
     }
 
-    if (member instanceof GrReflectedMethod) {
-      return ((GrReflectedMethod)member).getBaseMethod().hasModifierProperty(PsiModifier.STATIC);
+    if (member instanceof GrReflectedMethod reflectedMethod) {
+      return reflectedMethod.getBaseMethod().isStatic();
     }
     else {
-      return member.hasModifierProperty(PsiModifier.STATIC);
+      return member.isStatic();
     }
   }
 
   @Nonnull
-  private static List<PsiClass> getInnerClassesForResolve(@Nonnull final GrTypeDefinition grType,
-                                                          @Nullable final PsiElement lastParent,
-                                                          @Nonnull final PsiElement place) {
+  private static List<PsiClass> getInnerClassesForResolve(@Nonnull GrTypeDefinition grType,
+                                                          @Nullable PsiElement lastParent,
+                                                          @Nonnull PsiElement place) {
     if (lastParent instanceof GrReferenceList || PsiTreeUtil.getParentOfType(place, GrReferenceList.class) != null) {
       return Arrays.asList(grType.getInnerClasses());
     }
 
-    List<PsiClass> classes = RecursionManager.doPreventingRecursion(grType, true, new Computable<List<PsiClass>>() {
-      @Override
-      public List<PsiClass> compute() {
-        List<PsiClass> result = new ArrayList<PsiClass>();
-        for (CandidateInfo info : CollectClassMembersUtil.getAllInnerClasses(grType, false).values()) {
-          PsiClass inner = (PsiClass)info.getElement();
-          PsiClass containingClass = inner.getContainingClass();
-          assert containingClass != null;
+    List<PsiClass> classes = RecursionManager.doPreventingRecursion(grType, true, () -> {
+      List<PsiClass> result = new ArrayList<>();
+      for (CandidateInfo info : CollectClassMembersUtil.getAllInnerClasses(grType, false).values()) {
+        PsiClass inner = (PsiClass)info.getElement();
+        PsiClass containingClass = inner.getContainingClass();
+        assert containingClass != null;
 
-          if (lastParent == null || !containingClass.isInterface() || PsiTreeUtil.isAncestor(containingClass,
-                                                                                             place, false)) {
-            ContainerUtil.addIfNotNull(result, inner);
-          }
+        if (lastParent == null || !containingClass.isInterface() || PsiTreeUtil.isAncestor(containingClass,
+                                                                                           place, false)) {
+          ContainerUtil.addIfNotNull(result, inner);
         }
-        return result;
       }
+      return result;
     });
 
     if (classes == null) {
@@ -540,15 +514,15 @@ public class GrClassImplUtil {
   }
 
   public static boolean isSameDeclaration(PsiElement place, PsiElement element) {
-    if (element instanceof GrAccessorMethod) {
-      element = ((GrAccessorMethod)element).getProperty();
+    if (element instanceof GrAccessorMethod accessorMethod) {
+      element = accessorMethod.getProperty();
     }
 
     if (!(element instanceof GrField)) {
       return false;
     }
-    if (element instanceof GrScriptField) {
-      element = ((GrScriptField)element).getOriginalVariable();
+    if (element instanceof GrScriptField scriptField) {
+      element = scriptField.getOriginalVariable();
     }
 
     while (place != null) {
@@ -570,8 +544,7 @@ public class GrClassImplUtil {
     return isPlaceGroovy || !(method instanceof GrGdkMethod);
   }
 
-  @Nullable
-  public static PsiMethod findMethodBySignature(GrTypeDefinition grType, PsiMethod patternMethod, boolean checkBases) {
+  public static @Nullable PsiMethod findMethodBySignature(GrTypeDefinition grType, PsiMethod patternMethod, boolean checkBases) {
     MethodSignature patternSignature = patternMethod.getSignature(PsiSubstitutor.EMPTY);
     for (PsiMethod method : findMethodsByName(grType, patternMethod.getName(), checkBases, false)) {
       MethodSignature signature = getSignatureForInheritor(method, grType);
@@ -588,7 +561,7 @@ public class GrClassImplUtil {
                                                boolean checkBases,
                                                boolean includeSyntheticAccessors) {
     if (!checkBases) {
-      List<PsiMethod> result = new ArrayList<PsiMethod>();
+      List<PsiMethod> result = new ArrayList<>();
       for (PsiMethod method : CollectClassMembersUtil.getMethods(grType, includeSyntheticAccessors)) {
         if (name.equals(method.getName())) {
           result.add(method);
@@ -618,7 +591,7 @@ public class GrClassImplUtil {
   }
 
   @Nonnull
-  public static PsiMethod[] findMethodsByName(GrTypeDefinition grType, @NonNls String name, boolean checkBases) {
+  public static PsiMethod[] findMethodsByName(GrTypeDefinition grType, String name, boolean checkBases) {
     return findMethodsByName(grType, name, checkBases, true);
   }
 
@@ -626,7 +599,7 @@ public class GrClassImplUtil {
                                                     PsiMethod patternMethod,
                                                     boolean checkBases,
                                                     boolean includeSynthetic) {
-    ArrayList<PsiMethod> result = new ArrayList<PsiMethod>();
+    List<PsiMethod> result = new ArrayList<>();
     MethodSignature patternSignature = patternMethod.getSignature(PsiSubstitutor.EMPTY);
     for (PsiMethod method : findMethodsByName(grType, patternMethod.getName(), checkBases, includeSynthetic)) {
       MethodSignature signature = getSignatureForInheritor(method, grType);
@@ -637,15 +610,13 @@ public class GrClassImplUtil {
     return result.toArray(new PsiMethod[result.size()]);
   }
 
-  @Nullable
-  private static MethodSignature getSignatureForInheritor(@Nonnull PsiMethod methodFromSuperClass,
+  private static @Nullable MethodSignature getSignatureForInheritor(@Nonnull PsiMethod methodFromSuperClass,
                                                           @Nonnull GrTypeDefinition inheritor) {
     PsiClass clazz = methodFromSuperClass.getContainingClass();
     if (clazz == null) {
       return null;
     }
-    PsiSubstitutor superSubstitutor = TypeConversionUtil.getClassSubstitutor(clazz, inheritor,
-                                                                             PsiSubstitutor.EMPTY);
+    PsiSubstitutor superSubstitutor = TypeConversionUtil.getClassSubstitutor(clazz, inheritor, PsiSubstitutor.EMPTY);
     if (superSubstitutor == null) {
       return null;
     }
@@ -655,7 +626,7 @@ public class GrClassImplUtil {
 
 
   @Nonnull
-  public static PsiMethod[] findCodeMethodsByName(GrTypeDefinition grType, @NonNls String name, boolean checkBases) {
+  public static PsiMethod[] findCodeMethodsByName(GrTypeDefinition grType, String name, boolean checkBases) {
     return findMethodsByName(grType, name, checkBases, false);
   }
 
@@ -663,7 +634,7 @@ public class GrClassImplUtil {
   public static List<Pair<PsiMethod, PsiSubstitutor>> findMethodsAndTheirSubstitutorsByName(GrTypeDefinition grType,
                                                                                             String name,
                                                                                             boolean checkBases) {
-    ArrayList<Pair<PsiMethod, PsiSubstitutor>> result = new ArrayList<Pair<PsiMethod, PsiSubstitutor>>();
+    List<Pair<PsiMethod, PsiSubstitutor>> result = new ArrayList<>();
 
     if (!checkBases) {
       PsiMethod[] methods = grType.findMethodsByName(name, false);
@@ -688,7 +659,7 @@ public class GrClassImplUtil {
   @Nonnull
   public static List<Pair<PsiMethod, PsiSubstitutor>> getAllMethodsAndTheirSubstitutors(GrTypeDefinition grType) {
     Map<String, List<CandidateInfo>> allMethodsMap = CollectClassMembersUtil.getAllMethods(grType, true);
-    List<Pair<PsiMethod, PsiSubstitutor>> result = new ArrayList<Pair<PsiMethod, PsiSubstitutor>>();
+    List<Pair<PsiMethod, PsiSubstitutor>> result = new ArrayList<>();
     for (List<CandidateInfo> infos : allMethodsMap.values()) {
       for (CandidateInfo info : infos) {
         result.add(Pair.create((PsiMethod)info.getElement(), info.getSubstitutor()));
@@ -698,8 +669,7 @@ public class GrClassImplUtil {
     return result;
   }
 
-  @Nullable
-  public static PsiField findFieldByName(GrTypeDefinition grType,
+  public static @Nullable PsiField findFieldByName(GrTypeDefinition grType,
                                          String name,
                                          boolean checkBases,
                                          boolean includeSynthetic) {
@@ -729,12 +699,12 @@ public class GrClassImplUtil {
 
   private static boolean shouldImplementDelegatedInterfaces(PsiAnnotation delegate) {
     Boolean result = GrAnnotationUtil.inferBooleanAttribute(delegate, "interfaces");
-    return result == null || result.booleanValue();
+    return result == null || result;
   }
 
   public static void addExpandingReflectedMethods(Collection<PsiMethod> result, PsiMethod method) {
-    if (method instanceof GrMethod) {
-      GrReflectedMethod[] reflectedMethods = ((GrMethod)method).getReflectedMethods();
+    if (method instanceof GrMethod grMethod) {
+      GrReflectedMethod[] reflectedMethods = grMethod.getReflectedMethods();
       if (reflectedMethods.length > 0) {
         result.addAll(Arrays.asList(reflectedMethods));
         return;

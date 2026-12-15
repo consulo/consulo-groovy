@@ -19,6 +19,8 @@ import com.intellij.java.language.LanguageLevel;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.util.PsiTypesUtil;
 import com.intellij.java.language.psi.util.TypeConversionUtil;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.VolatileNotNullLazyValue;
 import consulo.language.psi.PsiElement;
@@ -30,8 +32,6 @@ import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.StringUtil;
-import java.util.function.Predicate;
-import org.jetbrains.annotations.NonNls;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrSafeCastExpression;
@@ -45,17 +45,15 @@ import org.jetbrains.plugins.groovy.lang.psi.api.types.GrTypeParameterList;
 import org.jetbrains.plugins.groovy.lang.psi.util.GrTraitUtil;
 
 import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import org.jspecify.annotations.Nullable;
+
+import java.util.*;
 
 /**
- * Created by Max Medvedev on 20/05/14
+ * @author Max Medvedev
+ * @since 2014-05-20
  */
 public class GrTraitType extends PsiClassType {
-
   private static final Logger LOG = Logger.getInstance(GrTraitType.class);
 
   private final GrExpression myOriginal;
@@ -65,11 +63,11 @@ public class GrTraitType extends PsiClassType {
 
   private final GlobalSearchScope myResolveScope;
 
-  private final VolatileNotNullLazyValue<PsiType[]> myParameters = new VolatileNotNullLazyValue<PsiType[]>() {
+  private final VolatileNotNullLazyValue<PsiType[]> myParameters = new VolatileNotNullLazyValue<>() {
     @Nonnull
     @Override
     protected PsiType[] compute() {
-      List<PsiType> result = ContainerUtil.newArrayList();
+      List<PsiType> result = new ArrayList<>();
       ContainerUtil.addAll(result, myExprType.getParameters());
       for (PsiClassType type : myTraitTypes) {
         ContainerUtil.addAll(result, type.getParameters());
@@ -88,14 +86,14 @@ public class GrTraitType extends PsiClassType {
     myOriginal = original;
     myResolveScope = resolveScope;
     myExprType = exprType;
-    myTraitTypes = ContainerUtil.newArrayList(traitTypes);
+    myTraitTypes = new ArrayList<>(traitTypes);
   }
 
   @Nonnull
   @Override
   public String getPresentableText() {
-    return myExprType.getPresentableText() + " as " + StringUtil.join(ContainerUtil.map(myTraitTypes,
-                                                                                        type -> type.getPresentableText()), ", ");
+    return myExprType.getPresentableText() + " as " +
+      StringUtil.join(ContainerUtil.map(myTraitTypes, PsiType::getPresentableText), ", ");
   }
 
   @Nonnull
@@ -107,22 +105,17 @@ public class GrTraitType extends PsiClassType {
   @Nonnull
   @Override
   public String getInternalCanonicalText() {
-    return myExprType.getCanonicalText() + " as " + StringUtil.join(ContainerUtil.map(myTraitTypes,
-                                                                                      type -> type.getCanonicalText()), ", ");
+    return myExprType.getCanonicalText() + " as " +
+      StringUtil.join(ContainerUtil.map(myTraitTypes, PsiType::getCanonicalText), ", ");
   }
 
   @Override
   public boolean isValid() {
-    return myExprType.isValid() && ContainerUtil.find(myTraitTypes, new Predicate<PsiClassType>() {
-      @Override
-      public boolean test(PsiClassType type) {
-        return !type.isValid();
-      }
-    }) == null;
+    return myExprType.isValid() && ContainerUtil.find(myTraitTypes, type -> !type.isValid()) == null;
   }
 
   @Override
-  public boolean equalsToText(@Nonnull @NonNls String text) {
+  public boolean equalsToText(@Nonnull String text) {
     return false;
   }
 
@@ -138,9 +131,8 @@ public class GrTraitType extends PsiClassType {
     return new GrTraitType(myOriginal, myExprType, myTraitTypes, myResolveScope, languageLevel);
   }
 
-  @Nullable
   @Override
-  public PsiClass resolve() {
+  public @Nullable PsiClass resolve() {
     return getMockTypeDefinition();
   }
 
@@ -167,24 +159,27 @@ public class GrTraitType extends PsiClassType {
   @Nonnull
   @Override
   public ClassResolveResult resolveGenerics() {
-    return LanguageCachedValueUtil.getCachedValue(myOriginal, new CachedValueProvider<ClassResolveResult>() {
-      @Nullable
-      @Override
-      public Result<ClassResolveResult> compute() {
-        GrTypeDefinition definition = new MockTypeBuilder().buildMockTypeDefinition();
-        PsiSubstitutor substitutor = new SubstitutorBuilder(definition).buildSubstitutor();
+    return LanguageCachedValueUtil.getCachedValue(myOriginal, () -> {
+      GrTypeDefinition definition = new MockTypeBuilder().buildMockTypeDefinition();
+      PsiSubstitutor substitutor = new SubstitutorBuilder(definition).buildSubstitutor();
 
-        return Result.<ClassResolveResult>create(new TraitResolveResult(definition, substitutor),
-                                                 PsiModificationTracker.MODIFICATION_COUNT);
-      }
+      return CachedValueProvider.Result.<ClassResolveResult>create(
+        new TraitResolveResult(definition, substitutor),
+        PsiModificationTracker.MODIFICATION_COUNT
+      );
     });
   }
 
   @Nonnull
   @Override
   public PsiClassType rawType() {
-    return new GrTraitType(myOriginal, myExprType.rawType(), ContainerUtil.map(myTraitTypes,
-                                                                               type -> type.rawType()), myResolveScope, myLanguageLevel);
+    return new GrTraitType(
+      myOriginal,
+      myExprType.rawType(),
+      ContainerUtil.map(myTraitTypes, PsiClassType::rawType),
+      myResolveScope,
+      myLanguageLevel
+    );
   }
 
   @Nonnull
@@ -193,14 +188,11 @@ public class GrTraitType extends PsiClassType {
     return myResolveScope;
   }
 
-  @Nullable
-  public GrTypeDefinition getMockTypeDefinition() {
+  public @Nullable GrTypeDefinition getMockTypeDefinition() {
     return LanguageCachedValueUtil.getCachedValue(myOriginal, new CachedValueProvider<GrTypeDefinition>() {
-      @Nullable
       @Override
-      public Result<GrTypeDefinition> compute() {
-        return Result.create(new MockTypeBuilder().buildMockTypeDefinition(),
-                             PsiModificationTracker.MODIFICATION_COUNT);
+      public @Nullable Result<GrTypeDefinition> compute() {
+        return Result.create(new MockTypeBuilder().buildMockTypeDefinition(), PsiModificationTracker.MODIFICATION_COUNT);
       }
     });
   }
@@ -219,8 +211,8 @@ public class GrTraitType extends PsiClassType {
     return new GrTraitType(myOriginal, exprType, traitTypes, myResolveScope, LanguageLevel.JDK_1_5);
   }
 
-  @Nullable
-  public static GrTraitType createTraitClassType(@Nonnull GrSafeCastExpression safeCastExpression) {
+  @RequiredReadAction
+  public static @Nullable GrTraitType createTraitClassType(@Nonnull GrSafeCastExpression safeCastExpression) {
     GrExpression operand = safeCastExpression.getOperand();
     PsiType exprType = operand.getType();
     if (!(exprType instanceof PsiClassType)) {
@@ -303,10 +295,9 @@ public class GrTraitType extends PsiClassType {
   private class MockTypeBuilder {
     GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(myOriginal.getProject());
 
-    @Nullable
-    public GrTypeDefinition buildMockTypeDefinition() {
+    @RequiredWriteAction
+    public @Nullable GrTypeDefinition buildMockTypeDefinition() {
       try {
-
         StringBuilder buffer = new StringBuilder("class _____________Temp___________ ");
         prepareGenerics(buffer);
         buffer.append(" extends Super implements Trait {}");
@@ -336,9 +327,8 @@ public class GrTraitType extends PsiClassType {
       buffer.replace(buffer.length() - 1, buffer.length(), ">");
     }
 
-    private void addReferencesWith(@Nullable GrImplementsClause clause,
-                                   @Nonnull List<PsiClassType> traitTypes,
-                                   int parameterOffset) {
+    @RequiredWriteAction
+    private void addReferencesWith(@Nullable GrImplementsClause clause, @Nonnull List<PsiClassType> traitTypes, int parameterOffset) {
       LOG.assertTrue(clause != null);
       clause.getReferenceElementsGroovy()[0].delete();
       for (PsiClassType type : traitTypes) {
@@ -347,18 +337,19 @@ public class GrTraitType extends PsiClassType {
       }
     }
 
+    @RequiredWriteAction
     private void replaceReferenceWith(@Nullable GrReferenceList clause, @Nonnull PsiClassType type) {
       LOG.assertTrue(clause != null);
       clause.getReferenceElementsGroovy()[0].delete();
       processType(clause, type, 0);
     }
 
+    @RequiredWriteAction
     private void processType(@Nonnull GrReferenceList clause, @Nonnull PsiClassType type, int parameterOffset) {
       PsiClass resolved = type.resolve();
       if (resolved != null) {
-        String qname = resolved.getQualifiedName();
         StringBuilder buffer = new StringBuilder();
-        buffer.append(qname);
+        buffer.append(resolved.getQualifiedName());
         int parameterCount = type.getParameterCount();
         if (parameterCount > 0) {
           buffer.append('<');

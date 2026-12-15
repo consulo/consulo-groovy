@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.jetbrains.plugins.groovy.lang.psi.util;
 
 import com.intellij.java.language.impl.psi.impl.light.JavaIdentifier;
@@ -21,12 +20,11 @@ import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.util.InheritanceUtil;
 import com.intellij.java.language.psi.util.TypeConversionUtil;
 import com.intellij.java.language.util.VisibilityUtil;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.util.CachedValueProvider;
 import consulo.document.util.TextRange;
-import consulo.language.ast.ASTNode;
-import consulo.language.ast.IElementType;
-import consulo.language.ast.TokenSet;
-import consulo.language.ast.TokenType;
+import consulo.language.ast.*;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.file.FileViewProvider;
 import consulo.language.impl.file.MultiplePsiFilesPerDocumentFileViewProvider;
@@ -43,7 +41,6 @@ import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.primitive.ints.IntStack;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.Trinity;
-import java.util.function.Predicate;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.plugins.groovy.codeInspection.utils.ControlFlowUtils;
@@ -84,7 +81,6 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.*;
 import org.jetbrains.plugins.groovy.lang.psi.api.toplevel.imports.GrImportStatement;
 import org.jetbrains.plugins.groovy.lang.psi.api.types.GrCodeReferenceElement;
 import org.jetbrains.plugins.groovy.lang.psi.api.util.GrNamedArgumentsOwner;
-import org.jetbrains.plugins.groovy.lang.psi.controlFlow.Instruction;
 import org.jetbrains.plugins.groovy.lang.psi.dataFlow.types.TypeInferenceHelper;
 import org.jetbrains.plugins.groovy.lang.psi.impl.*;
 import org.jetbrains.plugins.groovy.lang.psi.impl.signatures.GrClosureSignatureUtil;
@@ -94,43 +90,47 @@ import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
 import org.jetbrains.plugins.groovy.lang.psi.typeEnhancers.ClosureParameterEnhancer;
 import org.jetbrains.plugins.groovy.lang.resolve.ResolveUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.processors.MethodResolverProcessor;
+import org.jspecify.annotations.Nullable;
 
-import jakarta.annotation.Nullable;
 import java.util.*;
 
 /**
  * @author ven
  */
 public class PsiUtil {
-  public static final Logger LOG = Logger.getInstance("org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil");
-  public static final Key<JavaIdentifier> NAME_IDENTIFIER = new Key<JavaIdentifier>("Java Identifier");
-  public static final Set<String> OPERATOR_METHOD_NAMES = Set.of("plus",
-                                                                                   "minus",
-                                                                                   "multiply",
-                                                                                   "power",
-                                                                                   "div",
-                                                                                   "mod",
-                                                                                   "or",
-                                                                                   "and",
-                                                                                   "xor",
-                                                                                   "next",
-                                                                                   "previous",
-                                                                                   "getAt",
-                                                                                   "putAt",
-                                                                                   "leftShift",
-                                                                                   "rightShift",
-                                                                                   "isCase",
-                                                                                   "bitwiseNegate",
-                                                                                   "negative",
-                                                                                   "positive",
-                                                                                   "call");
+  public static final Logger LOG = Logger.getInstance(PsiUtil.class);
+  public static final Key<JavaIdentifier> NAME_IDENTIFIER = Key.create("Java Identifier");
+  public static final Set<String> OPERATOR_METHOD_NAMES = Set.of(
+    "plus",
+    "minus",
+    "multiply",
+    "power",
+    "div",
+    "mod",
+    "or",
+    "and",
+    "xor",
+    "next",
+    "previous",
+    "getAt",
+    "putAt",
+    "leftShift",
+    "rightShift",
+    "isCase",
+    "bitwiseNegate",
+    "negative",
+    "positive",
+    "call"
+  );
 
   private PsiUtil() {
   }
 
-  @Nullable
-  public static PsiElement findModifierInList(@Nonnull GrModifierList list,
-																							@GrModifier.GrModifierConstant @Nonnull String modifier) {
+  @RequiredReadAction
+  public static @Nullable PsiElement findModifierInList(
+    @Nonnull GrModifierList list,
+    @GrModifier.GrModifierConstant @Nonnull String modifier
+  ) {
     for (PsiElement element : list.getModifiers()) {
       if (modifier.equals(element.getText())) {
         return element;
@@ -139,32 +139,16 @@ public class PsiUtil {
     return null;
   }
 
-  @Nullable
-  public static String getMethodName(GrMethodCall methodCall) {
-    GrExpression invokedExpression = methodCall.getInvokedExpression();
-    if (!(invokedExpression instanceof GrReferenceExpression)) {
-      return null;
-    }
-
-    return ((GrReferenceExpression)invokedExpression).getReferenceName();
+  public static @Nullable String getMethodName(GrMethodCall methodCall) {
+    return methodCall.getInvokedExpression() instanceof GrReferenceExpression ref ? ref.getReferenceName() : null;
   }
 
-  @Nullable
-  public static String getUnqualifiedMethodName(GrMethodCall methodCall) {
-    GrExpression invokedExpression = methodCall.getInvokedExpression();
-    if (!(invokedExpression instanceof GrReferenceExpression)) {
-      return null;
-    }
-
-    if (((GrReferenceExpression)invokedExpression).isQualified()) {
-      return null;
-    }
-
-    return ((GrReferenceExpression)invokedExpression).getReferenceName();
+  public static @Nullable String getUnqualifiedMethodName(GrMethodCall methodCall) {
+    return methodCall.getInvokedExpression() instanceof GrReferenceExpression ref && !ref.isQualified() ? ref.getReferenceName() : null;
   }
 
-  @Nullable
-  public static String getQualifiedReferenceText(GrCodeReferenceElement referenceElement) {
+  @RequiredReadAction
+  public static @Nullable String getQualifiedReferenceText(GrCodeReferenceElement referenceElement) {
     StringBuilder builder = new StringBuilder();
     if (!appendName(referenceElement, builder)) {
       return null;
@@ -173,6 +157,7 @@ public class PsiUtil {
     return builder.toString();
   }
 
+  @RequiredReadAction
   private static boolean appendName(GrCodeReferenceElement referenceElement, StringBuilder builder) {
     String refName = referenceElement.getReferenceName();
     if (refName == null) {
@@ -270,32 +255,31 @@ public class PsiUtil {
     return GrClosureSignatureUtil.isSignatureApplicableConcrete(signature, argumentTypes, context);
   }
 
-  @Nullable
-  public static GrArgumentList getArgumentsList(@Nullable PsiElement methodRef) {
+  public static @Nullable GrArgumentList getArgumentsList(@Nullable PsiElement methodRef) {
     if (methodRef == null) {
       return null;
     }
 
-    if (methodRef instanceof GrEnumConstant) {
-      return ((GrEnumConstant)methodRef).getArgumentList();
+    if (methodRef instanceof GrEnumConstant enumConst) {
+      return enumConst.getArgumentList();
     }
     PsiElement parent = methodRef.getParent();
-    if (parent instanceof GrCall) {
-      return ((GrCall)parent).getArgumentList();
+    if (parent instanceof GrCall call) {
+      return call.getArgumentList();
     }
-    if (parent instanceof GrAnonymousClassDefinition) {
-      return ((GrAnonymousClassDefinition)parent).getArgumentListGroovy();
+    if (parent instanceof GrAnonymousClassDefinition anonymousClassDef) {
+      return anonymousClassDef.getArgumentListGroovy();
     }
     return null;
   }
 
-  @Nullable
-  public static PsiType[] getArgumentTypes(@Nullable PsiElement place, boolean nullAsBottom) {
+  @RequiredReadAction
+  public static PsiType @Nullable [] getArgumentTypes(@Nullable PsiElement place, boolean nullAsBottom) {
     return getArgumentTypes(place, nullAsBottom, null, false);
   }
 
-  @Nullable
-  public static PsiType[] getArgumentTypes(@Nullable PsiElement place,
+  @RequiredReadAction
+  public static PsiType @Nullable [] getArgumentTypes(@Nullable PsiElement place,
                                            boolean nullAsBottom,
                                            @Nullable GrExpression stopAt,
                                            boolean byShape) {
@@ -348,19 +332,19 @@ public class PsiUtil {
     return type != null || acceptNull ? type : TypesUtil.getJavaLangObject(context);
   }
 
-  @Nullable
-  public static PsiType[] getArgumentTypes(GrArgumentList argList) {
+  @RequiredReadAction
+  public static PsiType @Nullable [] getArgumentTypes(GrArgumentList argList) {
     return getArgumentTypes(argList, false, null, false);
   }
 
-  @Nullable
-  public static PsiType[] getArgumentTypes(@Nonnull GrNamedArgument[] namedArgs,
+  @RequiredReadAction
+  public static PsiType @Nullable [] getArgumentTypes(@Nonnull GrNamedArgument[] namedArgs,
                                            @Nonnull GrExpression[] expressions,
                                            @Nonnull GrClosableBlock[] closures,
                                            boolean nullAsBottom,
                                            @Nullable GrExpression stopAt,
                                            boolean byShape) {
-    List<PsiType> result = new ArrayList<PsiType>();
+    List<PsiType> result = new ArrayList<>();
 
     if (namedArgs.length > 0) {
       GrNamedArgument context = namedArgs[0];
@@ -410,8 +394,7 @@ public class PsiUtil {
     return result.toArray(PsiType.createArray(result.size()));
   }
 
-  @Nullable
-  public static PsiClass getJavaLangClass(PsiElement resolved, GlobalSearchScope scope) {
+  public static @Nullable PsiClass getJavaLangClass(PsiElement resolved, GlobalSearchScope scope) {
     return JavaPsiFacade.getInstance(resolved.getProject()).findClass(CommonClassNames.JAVA_LANG_CLASS, scope);
   }
 
@@ -440,22 +423,20 @@ public class PsiUtil {
     return com.intellij.java.language.psi.util.PsiUtil.isAccessible(member, place, null);
   }
 
+  @RequiredReadAction
   public static void reformatCode(PsiElement element) {
     TextRange textRange = element.getTextRange();
 
     PsiFile file = element.getContainingFile();
     FileViewProvider viewProvider = file.getViewProvider();
 
-    if (viewProvider instanceof MultiplePsiFilesPerDocumentFileViewProvider) {
-      MultiplePsiFilesPerDocumentFileViewProvider multiProvider = (MultiplePsiFilesPerDocumentFileViewProvider)
-        viewProvider;
+    if (viewProvider instanceof MultiplePsiFilesPerDocumentFileViewProvider multiProvider) {
       file = multiProvider.getPsi(multiProvider.getBaseLanguage());
       LOG.assertTrue(file != null, element + " " + multiProvider.getBaseLanguage());
     }
 
     try {
-      CodeStyleManager.getInstance(element.getProject()).reformatText(file, textRange.getStartOffset(),
-                                                                      textRange.getEndOffset());
+      CodeStyleManager.getInstance(element.getProject()).reformatText(file, textRange.getStartOffset(), textRange.getEndOffset());
     }
     catch (IncorrectOperationException e) {
       LOG.error(e);
@@ -463,97 +444,92 @@ public class PsiUtil {
   }
 
   public static Iterable<PsiClass> iterateSupers(@Nonnull final PsiClass psiClass, final boolean includeSelf) {
-    return new Iterable<PsiClass>() {
+    return () -> new Iterator<>() {
+      IntStack indices = new IntStack();
+      Stack<PsiClassType[]> superTypesStack = new Stack<>();
+      PsiClass current;
+      boolean nextObtained;
+      Set<PsiClass> visited = new HashSet<>();
+
+      {
+        if (includeSelf) {
+          current = psiClass;
+          nextObtained = true;
+        }
+        else {
+          current = null;
+          nextObtained = false;
+        }
+
+        pushSuper(psiClass);
+      }
+
       @Override
-      public Iterator<PsiClass> iterator() {
-        return new Iterator<PsiClass>() {
-          IntStack indices = new IntStack();
-          Stack<PsiClassType[]> superTypesStack = new Stack<PsiClassType[]>();
-          PsiClass current;
-          boolean nextObtained;
-          Set<PsiClass> visited = new HashSet<PsiClass>();
+      public boolean hasNext() {
+        nextElement();
+        return current != null;
+      }
 
-          {
-            if (includeSelf) {
-              current = psiClass;
-              nextObtained = true;
-            }
-            else {
-              current = null;
-              nextObtained = false;
-            }
+      private void nextElement() {
+        if (nextObtained) {
+          return;
+        }
 
-            pushSuper(psiClass);
-          }
+        nextObtained = true;
+        while (!superTypesStack.empty()) {
+          assert indices.size() > 0;
 
-          @Override
-          public boolean hasNext() {
-            nextElement();
-            return current != null;
-          }
-
-          private void nextElement() {
-            if (nextObtained) {
+          int i = indices.pop();
+          PsiClassType[] superTypes = superTypesStack.peek();
+          while (i < superTypes.length) {
+            PsiClass clazz = superTypes[i].resolve();
+            if (clazz != null && !visited.contains(clazz)) {
+              current = clazz;
+              visited.add(clazz);
+              indices.push(i + 1);
+              pushSuper(clazz);
               return;
             }
-
-            nextObtained = true;
-            while (!superTypesStack.empty()) {
-              assert indices.size() > 0;
-
-              int i = indices.pop();
-              PsiClassType[] superTypes = superTypesStack.peek();
-              while (i < superTypes.length) {
-                PsiClass clazz = superTypes[i].resolve();
-                if (clazz != null && !visited.contains(clazz)) {
-                  current = clazz;
-                  visited.add(clazz);
-                  indices.push(i + 1);
-                  pushSuper(clazz);
-                  return;
-                }
-                i++;
-              }
-
-              superTypesStack.pop();
-            }
-
-            current = null;
+            i++;
           }
 
-          private void pushSuper(PsiClass clazz) {
-            superTypesStack.push(clazz.getSuperTypes());
-            indices.push(0);
-          }
+          superTypesStack.pop();
+        }
 
-          @Override
-          @Nonnull
-          public PsiClass next() {
-            nextElement();
-            nextObtained = false;
-            if (current == null) {
-              throw new NoSuchElementException();
-            }
-            return current;
-          }
+        current = null;
+      }
 
-          @Override
-          public void remove() {
-            throw new IllegalStateException("should not be called");
-          }
-        };
+      private void pushSuper(PsiClass clazz) {
+        superTypesStack.push(clazz.getSuperTypes());
+        indices.push(0);
+      }
+
+      @Override
+      @Nonnull
+      public PsiClass next() {
+        nextElement();
+        nextObtained = false;
+        if (current == null) {
+          throw new NoSuchElementException();
+        }
+        return current;
+      }
+
+      @Override
+      public void remove() {
+        throw new IllegalStateException("should not be called");
       }
     };
   }
 
-  @Nullable
-  public static PsiClass getContextClass(@Nullable PsiElement context) {
+  @RequiredReadAction
+  public static @Nullable PsiClass getContextClass(@Nullable PsiElement context) {
     while (context != null) {
       if (context instanceof PsiClass && !isInDummyFile(context)) {
         return (PsiClass)context;
       }
-      else if (context instanceof GroovyFileBase && !isInDummyFile(context)) {
-        return ((GroovyFileBase)context).getScriptClass();
+      else if (context instanceof GroovyFileBase groovyFileBase && !isInDummyFile(context)) {
+        return groovyFileBase.getScriptClass();
       }
 
       context = context.getContext();
@@ -561,6 +537,7 @@ public class PsiUtil {
     return null;
   }
 
+  @RequiredReadAction
   public static boolean isInDummyFile(@Nonnull PsiElement context) {
     PsiFile file = context.getContainingFile();
     if (file == null) {
@@ -571,8 +548,7 @@ public class PsiUtil {
     return name.startsWith(GroovyPsiElementFactory.DUMMY_FILE_NAME);
   }
 
-  @Nullable
-  public static GroovyPsiElement getFileOrClassContext(PsiElement context) {
+  public static @Nullable GroovyPsiElement getFileOrClassContext(PsiElement context) {
     while (context != null) {
       if (context instanceof GrTypeDefinition) {
         return (GroovyPsiElement)context;
@@ -587,6 +563,7 @@ public class PsiUtil {
     return null;
   }
 
+  @RequiredReadAction
   public static boolean mightBeLValue(@Nullable GrExpression expr) {
     if (expr instanceof GrParenthesizedExpression) {
       return mightBeLValue(((GrParenthesizedExpression)expr).getOperand());
@@ -599,13 +576,10 @@ public class PsiUtil {
       return true;
     }
 
-    if ((isThisOrSuperRef(expr)) && GroovyConfigUtils.getInstance().isVersionAtLeast(expr,
-                                                                                     GroovyConfigUtils.GROOVY1_8)) {
-      return true;
-    }
-    return false;
+    return isThisOrSuperRef(expr) && GroovyConfigUtils.getInstance().isVersionAtLeast(expr, GroovyConfigUtils.GROOVY1_8);
   }
 
+  @RequiredReadAction
   public static boolean isRawMethodCall(GrMethodCallExpression call) {
     GroovyResolveResult result = call.advancedResolve();
     PsiElement element = result.getElement();
@@ -624,20 +598,15 @@ public class PsiUtil {
         return isRawType(returnType, result.getSubstitutor());
       }
     }
-    if (element instanceof PsiVariable) {
-      GrExpression expression = call.getInvokedExpression();
-      PsiType type = expression.getType();
-      if (type instanceof GrClosureType) {
-        return isRawClosureCall(call, result, (GrClosureType)type);
-      }
+    if (element instanceof PsiVariable && call.getInvokedExpression().getType() instanceof GrClosureType closureType) {
+      return isRawClosureCall(call, result, closureType);
     }
 
     return false;
   }
 
-  private static boolean isRawClosureCall(GrMethodCallExpression call,
-                                          GroovyResolveResult result,
-                                          GrClosureType returnType) {
+  @RequiredReadAction
+  private static boolean isRawClosureCall(GrMethodCallExpression call, GroovyResolveResult result, GrClosureType returnType) {
     GrSignature signature = returnType.getSignature();
     GrClosureSignature _signature;
     if (signature instanceof GrClosureSignature) {
@@ -651,12 +620,12 @@ public class PsiUtil {
       _signature = resultTrinity != null ? resultTrinity.first : null;
     }
     if (_signature != null) {
-      return isRawType(_signature.getReturnType(), TypesUtil.composeSubstitutors(_signature.getSubstitutor(),
-                                                                                 result.getSubstitutor()));
+      return isRawType(_signature.getReturnType(), TypesUtil.composeSubstitutors(_signature.getSubstitutor(), result.getSubstitutor()));
     }
     return false;
   }
 
+  @RequiredReadAction
   public static boolean isRawFieldAccess(GrReferenceExpression ref) {
     PsiElement element = null;
     GroovyResolveResult[] resolveResults = ref.multiResolve(false);
@@ -667,15 +636,16 @@ public class PsiUtil {
     if (resolveResult != null) {
       element = resolveResult.getElement();
     }
-    if (element instanceof PsiField) {
-      return isRawType(((PsiField)element).getType(), resolveResult.getSubstitutor());
+    if (element instanceof PsiField field) {
+      return isRawType(field.getType(), resolveResult.getSubstitutor());
     }
-    else if (element instanceof GrAccessorMethod) {
-      return isRawType(((GrAccessorMethod)element).getReturnType(), resolveResult.getSubstitutor());
+    else if (element instanceof GrAccessorMethod accessor) {
+      return isRawType(accessor.getReturnType(), resolveResult.getSubstitutor());
     }
     return false;
   }
 
+  @RequiredReadAction
   private static boolean isRawIndexPropertyAccess(GrIndexProperty expr) {
     GrExpression qualifier = expr.getInvokedExpression();
     PsiType qualifierType = qualifier.getType();
@@ -724,17 +694,18 @@ public class PsiUtil {
     return false;
   }
 
+  @RequiredReadAction
   public static boolean isRawClassMemberAccess(GrExpression expr) {
     expr = (GrExpression)skipParentheses(expr, false);
 
-    if (expr instanceof GrMethodCallExpression) {
-      return isRawMethodCall((GrMethodCallExpression)expr);
+    if (expr instanceof GrMethodCallExpression methodCall) {
+      return isRawMethodCall(methodCall);
     }
-    if (expr instanceof GrReferenceExpression) {
-      return isRawFieldAccess((GrReferenceExpression)expr);
+    if (expr instanceof GrReferenceExpression ref) {
+      return isRawFieldAccess(ref);
     }
-    if (expr instanceof GrIndexProperty) {
-      return isRawIndexPropertyAccess((GrIndexProperty)expr);
+    if (expr instanceof GrIndexProperty index) {
+      return isRawIndexPropertyAccess(index);
     }
     return false;
   }
@@ -750,6 +721,7 @@ public class PsiUtil {
     return false;
   }
 
+  @RequiredReadAction
   public static boolean isNewLine(PsiElement element) {
     if (element == null) {
       return false;
@@ -759,12 +731,11 @@ public class PsiUtil {
       return false;
     }
     IElementType elementType = node.getElementType();
-    return elementType == GroovyTokenTypes.mNLS || elementType == TokenType.WHITE_SPACE && element.getText()
-																																																	.contains("\n");
+    return elementType == GroovyTokenTypes.mNLS || elementType == StandardTokenTypes.WHITE_SPACE && element.getText().contains("\n");
   }
 
-  @Nullable
-  public static PsiElement getPrevNonSpace(@Nonnull PsiElement elem) {
+  @RequiredReadAction
+  public static @Nullable PsiElement getPrevNonSpace(@Nonnull PsiElement elem) {
     PsiElement prevSibling = elem.getPrevSibling();
     while (prevSibling instanceof PsiWhiteSpace) {
       prevSibling = prevSibling.getPrevSibling();
@@ -772,8 +743,8 @@ public class PsiUtil {
     return prevSibling;
   }
 
-  @Nullable
-  public static PsiElement getNextNonSpace(PsiElement elem) {
+  @RequiredReadAction
+  public static @Nullable PsiElement getNextNonSpace(PsiElement elem) {
     PsiElement nextSibling = elem.getNextSibling();
     while (nextSibling instanceof PsiWhiteSpace) {
       nextSibling = nextSibling.getNextSibling();
@@ -800,8 +771,7 @@ public class PsiUtil {
     return identifier;
   }
 
-  @Nullable
-  public static GrStatement findEnclosingStatement(@Nullable PsiElement context) {
+  public static @Nullable GrStatement findEnclosingStatement(@Nullable PsiElement context) {
     while (context != null) {
       if (isExpressionStatement(context)) {
         return (GrStatement)context;
@@ -811,6 +781,7 @@ public class PsiUtil {
     return null;
   }
 
+  @RequiredReadAction
   public static boolean isMethodCall(GrMethodCall call, String methodName) {
     GrExpression expression = call.getInvokedExpression();
     return expression instanceof GrReferenceExpression && methodName.equals(expression.getText().trim());
@@ -850,18 +821,17 @@ public class PsiUtil {
     return null;
   }
 
-
-  @Nullable
-  public static PsiElement skipWhitespacesAndComments(@Nullable PsiElement elem, boolean forward, boolean skipNLs) {
+  @RequiredReadAction
+  public static @Nullable PsiElement skipWhitespacesAndComments(@Nullable PsiElement elem, boolean forward, boolean skipNLs) {
     return skipSet(elem, forward, TokenSets.WHITE_SPACES_OR_COMMENTS, skipNLs);
   }
 
-
-  @Nullable
-  public static PsiElement skipWhitespacesAndComments(@Nullable PsiElement elem, boolean forward) {
+  @RequiredReadAction
+  public static @Nullable PsiElement skipWhitespacesAndComments(@Nullable PsiElement elem, boolean forward) {
     return skipSet(elem, forward, TokenSets.WHITE_SPACES_OR_COMMENTS, true);
   }
 
+  @RequiredReadAction
   private static PsiElement skipSet(PsiElement elem, boolean forward, TokenSet set, boolean skipNLs) {
     while (elem != null &&
       elem.getNode() != null &&
@@ -877,40 +847,40 @@ public class PsiUtil {
     return elem;
   }
 
-  @Nullable
-  public static PsiElement skipWhitespaces(@Nullable PsiElement elem, boolean forward) {
+  @RequiredReadAction
+  public static @Nullable PsiElement skipWhitespaces(@Nullable PsiElement elem, boolean forward) {
     return skipSet(elem, forward, TokenSets.WHITE_SPACES_SET, true);
   }
 
-
   @Nullable
   public static PsiType getSmartReturnType(@Nonnull PsiMethod method) {
-    if (method instanceof GrMethod) {
-      return ((GrMethod)method).getInferredReturnType();
+    if (method instanceof GrMethod grMethod) {
+      return grMethod.getInferredReturnType();
     }
-    else if (method instanceof GrAccessorMethod) {
-      return ((GrAccessorMethod)method).getInferredReturnType();
+    else if (method instanceof GrAccessorMethod accessorMethod) {
+      return accessorMethod.getInferredReturnType();
     }
-    else if (method instanceof GrGdkMethod) {
-      return getSmartReturnType(((GrGdkMethod)method).getStaticMethod());
+    else if (method instanceof GrGdkMethod gdkMethod) {
+      return getSmartReturnType(gdkMethod.getStaticMethod());
     }
     else {
       return method.getReturnType();
     }
   }
 
+  @RequiredReadAction
   public static boolean isClosurePropertyGetter(PsiMethod method) {
     String methodName = method.getName();
     if (methodName.startsWith("get") && GroovyPropertyUtils.isGetterName(methodName)) { // exclude isXXX()
       PsiModifierList modifiers = method.getModifierList();
 
-      if (!modifiers.hasModifierProperty(PsiModifier.STATIC) && !modifiers.hasModifierProperty(PsiModifier
-                                                                                                 .PRIVATE) && !modifiers.hasModifierProperty(
-        PsiModifier.PROTECTED) && method.getParameterList()
-                                        .getParametersCount() == 0) {
+      if (!modifiers.hasModifierProperty(PsiModifier.STATIC)
+        && !modifiers.hasModifierProperty(PsiModifier.PRIVATE)
+        && !modifiers.hasModifierProperty(PsiModifier.PROTECTED)
+        && method.getParameterList().getParametersCount() == 0) {
         PsiType type = getSmartReturnType(method);
-        if (type != null && (TypesUtil.isClassType(type, CommonClassNames.JAVA_LANG_OBJECT) || TypesUtil
-          .isClassType(type, GroovyCommonClassNames.GROOVY_LANG_CLOSURE))) {
+        if (type != null && (TypesUtil.isClassType(type, CommonClassNames.JAVA_LANG_OBJECT)
+            || TypesUtil.isClassType(type, GroovyCommonClassNames.GROOVY_LANG_CLOSURE))) {
           return true;
         }
       }
@@ -968,6 +938,7 @@ public class PsiUtil {
     return false;
   }
 
+  @RequiredWriteAction
   public static GrReferenceExpression qualifyMemberReference(GrReferenceExpression refExpr,
                                                              PsiMember member,
                                                              String name) {
@@ -977,21 +948,21 @@ public class PsiUtil {
     assert clazz != null;
 
     PsiElement replaced;
-    if (member.hasModifierProperty(PsiModifier.STATIC)) {
+    if (member.isStatic()) {
       GrReferenceExpression newRefExpr = GroovyPsiElementFactory.getInstance(member.getProject())
-                                                                      .createReferenceExpressionFromText(clazz.getQualifiedName() + "." + name);
+        .createReferenceExpressionFromText(clazz.getQualifiedName() + "." + name);
       replaced = refExpr.replace(newRefExpr);
     }
     else {
       PsiClass containingClass = PsiTreeUtil.getParentOfType(refExpr, PsiClass.class);
       if (member.getManager().areElementsEquivalent(containingClass, clazz)) {
         GrReferenceExpression newRefExpr = GroovyPsiElementFactory.getInstance(member.getProject())
-                                                                        .createReferenceExpressionFromText("this." + name);
+          .createReferenceExpressionFromText("this." + name);
         replaced = refExpr.replace(newRefExpr);
       }
       else {
         GrReferenceExpression newRefExpr = GroovyPsiElementFactory.getInstance(member.getProject())
-                                                                        .createReferenceExpressionFromText(clazz.getName() + ".this." + name);
+          .createReferenceExpressionFromText(clazz.getName() + ".this." + name);
         replaced = refExpr.replace(newRefExpr);
       }
     }
@@ -1039,9 +1010,7 @@ public class PsiUtil {
     return res == null ? element : res;
   }
 
-
-  @Nullable
-  public static PsiElement getNamedArgumentValue(GrNamedArgument otherNamedArgument, String argumentName) {
+  public static @Nullable PsiElement getNamedArgumentValue(GrNamedArgument otherNamedArgument, String argumentName) {
     PsiElement parent = otherNamedArgument.getParent();
 
     if (!(parent instanceof GrNamedArgumentsOwner)) {
@@ -1057,6 +1026,7 @@ public class PsiUtil {
   }
 
   @Nonnull
+  @RequiredReadAction
   public static PsiClass getOriginalClass(@Nonnull PsiClass aClass) {
     PsiFile file = aClass.getContainingFile();
     if (file == null) {
@@ -1093,6 +1063,7 @@ public class PsiUtil {
     PsiModifier.PUBLIC
   };
 
+  @RequiredWriteAction
   public static void escalateVisibility(PsiMember owner, PsiElement place) {
     PsiModifierList modifierList = owner.getModifierList();
     LOG.assertTrue(modifierList != null);
@@ -1110,6 +1081,7 @@ public class PsiUtil {
     }
   }
 
+  @RequiredReadAction
   public static int getArgumentIndex(@Nonnull GrCall call, @Nonnull PsiElement argument) {
     GrArgumentList argumentList = call.getArgumentList();
     if (argumentList == null) {
@@ -1153,6 +1125,7 @@ public class PsiUtil {
   /**
    * Returns all arguments passed to method. First argument is null if Named Arguments is present.
    */
+  @RequiredReadAction
   public static GrExpression[] getAllArguments(@Nonnull GrCall call) {
     GrArgumentList argumentList = call.getArgumentList();
     if (argumentList == null) {
@@ -1182,6 +1155,7 @@ public class PsiUtil {
     return res;
   }
 
+  @RequiredReadAction
   public static GrNamedArgument[] getFirstMapNamedArguments(@Nonnull GrCall grCall) {
     GrNamedArgument[] res = grCall.getNamedArguments();
     if (res.length > 0) {
@@ -1225,11 +1199,9 @@ public class PsiUtil {
     return false;
   }
 
-  @Nullable
-  public static GrMethodCall getMethodCallByNamedParameter(GrNamedArgument namedArgument) {
-    GrCall res = getCallByNamedParameter(namedArgument);
-    if (res instanceof GrMethodCall) {
-      return (GrMethodCall)res;
+  public static @Nullable GrMethodCall getMethodCallByNamedParameter(GrNamedArgument namedArgument) {
+    if (getCallByNamedParameter(namedArgument) instanceof GrMethodCall methodCall) {
+      return methodCall;
     }
 
     return null;
@@ -1299,6 +1271,7 @@ public class PsiUtil {
     return defaultValue;
   }
 
+  @RequiredReadAction
   public static boolean isExpressionUsed(PsiElement expr) {
     while (expr.getParent() instanceof GrParenthesizedExpression) {
       expr = expr.getParent();
@@ -1323,6 +1296,7 @@ public class PsiUtil {
     return isReturnStatement(expr);
   }
 
+  @RequiredReadAction
   public static boolean isReturnStatement(@Nonnull PsiElement statement) {
     GrControlFlowOwner controlFlowOwner = ControlFlowUtils.findControlFlowOwner(statement);
     if (controlFlowOwner instanceof GrOpenBlock) {
@@ -1330,8 +1304,7 @@ public class PsiUtil {
       if (controlFlowOwnerParent instanceof GrMethod && ((GrMethod)controlFlowOwnerParent).isConstructor()) {
         return false;
       }
-      else if (controlFlowOwnerParent instanceof PsiMethod && ((PsiMethod)controlFlowOwnerParent).getReturnType
-        () == PsiType.VOID) {
+      else if (controlFlowOwnerParent instanceof PsiMethod && ((PsiMethod)controlFlowOwnerParent).getReturnType() == PsiType.VOID) {
         return false;
       }
     }
@@ -1339,8 +1312,7 @@ public class PsiUtil {
     return ControlFlowUtils.collectReturns(controlFlowOwner, true).contains(statement);
   }
 
-  @Nullable
-  public static PsiClass getContainingNotInnerClass(@Nullable PsiElement element) {
+  public static @Nullable PsiClass getContainingNotInnerClass(@Nullable PsiElement element) {
     PsiClass domainClass = PsiTreeUtil.getParentOfType(element, PsiClass.class);
     if (domainClass == null) {
       return null;
@@ -1356,16 +1328,17 @@ public class PsiUtil {
   }
 
   @Nonnull
+  @RequiredReadAction
   public static ResolveResult getAccessObjectClass(GrExpression expression) {
     if (isThisOrSuperRef(expression)) {
       return GroovyResolveResult.EMPTY_RESULT;
     }
     PsiType type = expression.getType();
-    if (type instanceof PsiClassType) {
-      return ((PsiClassType)type).resolveGenerics();
+    if (type instanceof PsiClassType classType) {
+      return classType.resolveGenerics();
     }
-    if (type == null && expression instanceof GrReferenceExpression) {
-      GroovyResolveResult resolveResult = ((GrReferenceExpression)expression).advancedResolve();
+    if (type == null && expression instanceof GrReferenceExpression refExpr) {
+      GroovyResolveResult resolveResult = refExpr.advancedResolve();
       if (resolveResult.getElement() instanceof PsiClass) {
         return resolveResult;
       }
@@ -1374,13 +1347,9 @@ public class PsiUtil {
   }
 
   public static boolean isReferenceWithoutQualifier(@Nullable PsiElement element, @Nonnull String name) {
-    if (!(element instanceof GrReferenceExpression)) {
-      return false;
-    }
-
-    GrReferenceExpression ref = (GrReferenceExpression)element;
-
-    return !ref.isQualified() && name.equals(ref.getReferenceName());
+    return element instanceof GrReferenceExpression ref
+      && !ref.isQualified()
+      && name.equals(ref.getReferenceName());
   }
 
   public static boolean isProperty(@Nonnull GrField field) {
@@ -1412,7 +1381,7 @@ public class PsiUtil {
 
   @Nonnull
   public static List<GrImportStatement> getValidImportStatements(GroovyFile file) {
-    List<GrImportStatement> oldImports = new ArrayList<GrImportStatement>();
+    List<GrImportStatement> oldImports = new ArrayList<>();
     for (GrImportStatement statement : file.getImportStatements()) {
       if (!ErrorUtil.containsError(statement)) {
         oldImports.add(statement);
@@ -1436,14 +1405,17 @@ public class PsiUtil {
     return ClosureParameterEnhancer.findTypeForIteration(iterated, forIn);
   }
 
+  @RequiredReadAction
   public static boolean isThisReference(@Nullable PsiElement expression) {
     return isThisOrSuperRef(expression, GroovyTokenTypes.kTHIS, false);
   }
 
+  @RequiredReadAction
   public static boolean isSuperReference(@Nullable PsiElement expression) {
     return isThisOrSuperRef(expression, GroovyTokenTypes.kSUPER, true);
   }
 
+  @RequiredReadAction
   private static boolean isThisOrSuperRef(PsiElement expression, IElementType token, boolean superClassAccepted) {
     if (!(expression instanceof GrReferenceExpression)) {
       return false;
@@ -1465,13 +1437,11 @@ public class PsiUtil {
       return true;
     }
     else {
-      PsiElement resolved = ref.resolve();
-      if (resolved instanceof PsiClass) {
-        if (hasEnclosingInstanceInScope(((PsiClass)resolved), ref, superClassAccepted)) {
+      if (ref.resolve() instanceof PsiClass psiClass) {
+        if (hasEnclosingInstanceInScope(psiClass, ref, superClassAccepted)) {
           return true;
         }
-        if (superClassAccepted && GrTraitUtil.isTrait((PsiClass)resolved) && scopeClassImplementsTrait((
-                                                                                                         (PsiClass)resolved), ref)) {
+        if (superClassAccepted && GrTraitUtil.isTrait(psiClass) && scopeClassImplementsTrait(psiClass, ref)) {
           return true;
         }
       }
@@ -1479,21 +1449,18 @@ public class PsiUtil {
     }
   }
 
-  public static boolean scopeClassImplementsTrait(@Nonnull final PsiClass trait, @Nonnull final PsiElement place) {
+  public static boolean scopeClassImplementsTrait(@Nonnull PsiClass trait, @Nonnull PsiElement place) {
     GrTypeDefinition scopeClass = PsiTreeUtil.getParentOfType(place, GrTypeDefinition.class, true);
-    return scopeClass != null && ContainerUtil.find(scopeClass.getSuperTypes(), new Predicate<PsiClassType>() {
-      @Override
-      public boolean test(PsiClassType type) {
-        return place.getManager().areElementsEquivalent(type.resolve(), trait);
-      }
-    }) != null;
+    return scopeClass != null
+      && ContainerUtil.find(scopeClass.getSuperTypes(), type -> place.getManager().areElementsEquivalent(type.resolve(), trait)) != null;
   }
 
+  @RequiredReadAction
   public static boolean isThisOrSuperRef(@Nullable PsiElement qualifier) {
-    return qualifier instanceof GrReferenceExpression && (isThisReference(qualifier) || isSuperReference
-      (qualifier));
+    return qualifier instanceof GrReferenceExpression && (isThisReference(qualifier) || isSuperReference(qualifier));
   }
 
+  @RequiredReadAction
   public static boolean isInstanceThisRef(PsiElement qualifier) {
     if (isThisReference(qualifier)) {
       GrReferenceExpression ref = (GrReferenceExpression)qualifier;
@@ -1508,6 +1475,7 @@ public class PsiUtil {
     return false;
   }
 
+  @RequiredReadAction
   public static boolean isLineFeed(@Nullable PsiElement e) {
     return e != null &&
       PsiImplUtil.isWhiteSpaceOrNls(e) &&
@@ -1552,6 +1520,7 @@ public class PsiUtil {
     return GroovyCommonClassNames.GROOVY_EXTENSION_CLASSES.contains(qname);
   }
 
+  @RequiredReadAction
   public static boolean isVoidMethodCall(@Nullable GrExpression expression) {
     if (expression instanceof GrMethodCall && PsiType.NULL.equals(expression.getType())) {
       GroovyResolveResult resolveResult = ((GrMethodCall)expression).advancedResolve();
@@ -1579,19 +1548,20 @@ public class PsiUtil {
 
   public static boolean isBlockReturnVoid(@Nonnull final GrCodeBlock block) {
     return LanguageCachedValueUtil.getCachedValue(block, new CachedValueProvider<Boolean>() {
-      @Nullable
       @Override
-      public Result<Boolean> compute() {
-        return Result.create(ControlFlowUtils.visitAllExitPoints(block, new ControlFlowUtils.ExitPointVisitor() {
-          @Override
-          public boolean visitExitPoint(Instruction instruction, @Nullable GrExpression returnValue) {
-            return returnValue == null || !(returnValue instanceof GrLiteral);
-          }
-        }), PsiModificationTracker.MODIFICATION_COUNT);
+      public @Nullable Result<Boolean> compute() {
+        return Result.create(
+          ControlFlowUtils.visitAllExitPoints(
+            block,
+            (instruction, returnValue) -> returnValue == null || !(returnValue instanceof GrLiteral)
+          ),
+          PsiModificationTracker.MODIFICATION_COUNT
+        );
       }
     });
   }
 
+  @RequiredReadAction
   public static boolean checkPsiElementsAreEqual(PsiElement l, PsiElement r) {
     if (!l.getText().equals(r.getText())) {
       return false;
@@ -1627,11 +1597,12 @@ public class PsiUtil {
     return variable instanceof GrVariable && !(variable instanceof GrField);
   }
 
-  @Nullable
-  public static PsiElement getPreviousNonWhitespaceToken(PsiElement e) {
+  @RequiredReadAction
+  public static @Nullable PsiElement getPreviousNonWhitespaceToken(PsiElement e) {
     PsiElement next = PsiTreeUtil.prevLeaf(e);
-    while (next != null && next.getNode().getElementType() == TokenType.WHITE_SPACE)
+    while (next != null && next.getNode().getElementType() == StandardTokenTypes.WHITE_SPACE) {
       next = PsiTreeUtil.prevLeaf(next);
+    }
     return next;
   }
 }

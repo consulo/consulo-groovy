@@ -16,58 +16,60 @@
 package org.jetbrains.plugins.groovy.impl.annotator.checkers;
 
 import com.intellij.java.language.psi.PsiClass;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.editor.annotation.AnnotationHolder;
-import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.psi.PsiElement;
+import consulo.localize.LocalizeValue;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifierList;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotation;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotationNameValuePair;
 import org.jetbrains.plugins.groovy.lang.psi.util.GroovyCommonClassNames;
-
-import jakarta.annotation.Nonnull;
 
 /**
  * @author Medvdedev Max
  */
 @ExtensionImpl(order = "first")
 public class AnnotationCollectorChecker extends CustomAnnotationChecker {
-  @Override
-  public boolean checkApplicability(@Nonnull AnnotationHolder holder, @Nonnull GrAnnotation annotation) {
-    return isInAliasDeclaration(annotation);
-  }
-
-  @Override
-  public boolean checkArgumentList(@Nonnull AnnotationHolder holder, @Nonnull GrAnnotation annotation) {
-    if (!isInAliasDeclaration(annotation)) {
-      return false;
+    @Override
+    public boolean checkApplicability(@Nonnull AnnotationHolder holder, @Nonnull GrAnnotation annotation) {
+        return isInAliasDeclaration(annotation);
     }
 
-    PsiClass clazz = (PsiClass)annotation.getClassReference().resolve();
-    if (clazz == null) {
-      return true;
-    }
-    GrAnnotationNameValuePair[] attributes = annotation.getParameterList().getAttributes();
-    Pair<PsiElement, String> r = CustomAnnotationChecker.checkAnnotationArguments(clazz, attributes, false);
-    if (r != null && r.getFirst() != null) {
-      holder.newAnnotation(HighlightSeverity.ERROR, r.getSecond()).range(r.getFirst()).create();
-    }
+    @Override
+    @RequiredReadAction
+    public boolean checkArgumentList(@Nonnull AnnotationHolder holder, @Nonnull GrAnnotation annotation) {
+        if (!isInAliasDeclaration(annotation)) {
+            return false;
+        }
 
-    return true;
-  }
+        PsiClass clazz = (PsiClass) annotation.getClassReference().resolve();
+        if (clazz == null) {
+            return true;
+        }
+        GrAnnotationNameValuePair[] attributes = annotation.getParameterList().getAttributes();
+        Pair<PsiElement, String> r = CustomAnnotationChecker.checkAnnotationArguments(clazz, attributes, false);
+        if (r != null && r.getFirst() != null) {
+            holder.newError(LocalizeValue.of(r.getSecond())).range(r.getFirst()).create();
+        }
 
-  private static boolean isInAliasDeclaration(GrAnnotation annotation) {
-    PsiElement parent = annotation.getParent();
-    if (parent instanceof GrModifierList) {
-      GrAnnotation collector = ContainerUtil.find(((GrModifierList)parent).getRawAnnotations(),
-          a -> GroovyCommonClassNames.GROOVY_TRANSFORM_ANNOTATION_COLLECTOR.equals(a.getQualifiedName()));
-      if (collector != null) {
         return true;
-      }
     }
 
-    return false;
-  }
+    private static boolean isInAliasDeclaration(GrAnnotation annotation) {
+        if (annotation.getParent() instanceof GrModifierList modifierList) {
+            GrAnnotation collector = ContainerUtil.find(
+                modifierList.getRawAnnotations(),
+                thisAnno -> GroovyCommonClassNames.GROOVY_TRANSFORM_ANNOTATION_COLLECTOR.equals(thisAnno.getQualifiedName())
+            );
+            if (collector != null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

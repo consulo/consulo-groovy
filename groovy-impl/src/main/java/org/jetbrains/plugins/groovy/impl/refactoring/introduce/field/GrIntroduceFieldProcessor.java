@@ -21,13 +21,20 @@ import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.PsiModifier;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.codeStyle.GrReferenceAdjuster;
+import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringUtil;
+import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceContext;
+import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceHandlerBase;
 import org.jetbrains.plugins.groovy.lang.psi.GrQualifiedReference;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFileBase;
@@ -51,13 +58,8 @@ import org.jetbrains.plugins.groovy.lang.psi.impl.PsiImplUtil;
 import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
 import org.jetbrains.plugins.groovy.lang.psi.util.GroovyCommonClassNames;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
-import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringUtil;
-import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceContext;
-import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceHandlerBase;
 import org.jetbrains.plugins.groovy.refactoring.introduce.StringPartInfo;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -82,6 +84,7 @@ public class GrIntroduceFieldProcessor {
   }
 
   @Nullable
+  @RequiredWriteAction
   public GrVariable run() {
     PsiElement scope = myContext.getScope();
     PsiClass targetClass = scope instanceof GroovyFileBase ? ((GroovyFileBase)scope).getScriptClass() :
@@ -127,6 +130,7 @@ public class GrIntroduceFieldProcessor {
   }
 
   @Nonnull
+  @RequiredWriteAction
   private List<PsiElement> processOccurrences(@Nonnull PsiClass targetClass, @Nonnull GrVariable field) {
     if (myContext.getStringPart() != null) {
       GrExpression expr = myContext.getStringPart().replaceLiteralWithConcatenation(field.getName());
@@ -137,7 +141,7 @@ public class GrIntroduceFieldProcessor {
 
     if (mySettings.replaceAllOccurrences()) {
       GroovyRefactoringUtil.sortOccurrences(myContext.getOccurrences());
-      ArrayList<PsiElement> result = ContainerUtil.newArrayList();
+      List<PsiElement> result = new ArrayList<>();
       for (PsiElement occurrence : myContext.getOccurrences()) {
         result.add(replaceOccurrence(field, occurrence, targetClass));
       }
@@ -165,12 +169,14 @@ public class GrIntroduceFieldProcessor {
     }
   }
 
+  @RequiredReadAction
   private void updateCaretPosition(@Nonnull PsiElement occurrence) {
     myContext.getEditor().getCaretModel().moveToOffset(occurrence.getTextRange().getEndOffset());
     myContext.getEditor().getSelectionModel().removeSelection();
   }
 
   @Nonnull
+  @RequiredWriteAction
   protected GrVariableDeclaration insertField(@Nonnull PsiClass targetClass) {
     GrVariableDeclaration declaration = createField(targetClass);
     if (targetClass instanceof GrEnumTypeDefinition) {
@@ -196,6 +202,7 @@ public class GrIntroduceFieldProcessor {
   }
 
   @Nullable
+  @RequiredReadAction
   private static PsiElement getAnchorForDeclaration(@Nonnull GrTypeDefinition targetClass) {
     PsiElement anchor = targetClass.getBody().getLBrace();
 
@@ -212,9 +219,9 @@ public class GrIntroduceFieldProcessor {
     return anchor;
   }
 
+  @RequiredWriteAction
   void initializeInSetup(@Nonnull GrVariable field) {
-    PsiMethod setUpMethod = TestFrameworks.getInstance().findOrCreateSetUpMethod(((PsiClass)myContext
-      .getScope()));
+    PsiMethod setUpMethod = TestFrameworks.getInstance().findOrCreateSetUpMethod(((PsiClass)myContext.getScope()));
     assert setUpMethod instanceof GrMethod;
 
     GrOpenBlock body = ((GrMethod)setUpMethod).getBlock();
@@ -222,6 +229,7 @@ public class GrIntroduceFieldProcessor {
     generateAssignment(field, (GrStatement)anchor, body, null);
   }
 
+  @RequiredWriteAction
   void initializeInMethod(@Nonnull GrVariable field, @Nonnull List<PsiElement> replaced) {
     PsiElement _scope = myContext.getScope();
     PsiElement scope = _scope instanceof GroovyScriptClass ? ((GroovyScriptClass)_scope).getContainingFile
@@ -255,11 +263,12 @@ public class GrIntroduceFieldProcessor {
     }
   }
 
+  @RequiredReadAction
   private static boolean isRefToField(@Nonnull PsiElement occurrence, @Nonnull PsiElement field) {
-    return occurrence instanceof GrReferenceExpression && ((GrReferenceExpression)occurrence).resolve() == field;
+    return occurrence instanceof GrReferenceExpression refExpr && refExpr.resolve() == field;
   }
 
-
+  @RequiredWriteAction
   void initializeInConstructor(@Nonnull GrVariable field) {
     PsiClass scope = (PsiClass)myContext.getScope();
 
@@ -271,6 +280,7 @@ public class GrIntroduceFieldProcessor {
     }
   }
 
+  @RequiredWriteAction
   private void initializeInConstructor(@Nonnull GrVariable field, @Nonnull PsiClass scope) {
     PsiMethod[] constructors = scope.getConstructors();
     if (constructors.length == 0) {
@@ -278,41 +288,44 @@ public class GrIntroduceFieldProcessor {
     }
 
     for (PsiMethod constructor : constructors) {
-      GrConstructorInvocation invocation = PsiImplUtil.getChainingConstructorInvocation((GrMethod)
-                                                                                                constructor);
+      GrMethod grConstructor = (GrMethod) constructor;
+      GrConstructorInvocation invocation = PsiImplUtil.getChainingConstructorInvocation(grConstructor);
       if (invocation != null && invocation.isThisCall()) {
         continue;
       }
-      PsiElement anchor = findAnchorForAssignment(((GrMethod)constructor).getBlock());
+      PsiElement anchor = findAnchorForAssignment(grConstructor.getBlock());
 
-      generateAssignment(field, (GrStatement)anchor, ((GrMethod)constructor).getBlock(), null);
+      generateAssignment(field, (GrStatement)anchor, grConstructor.getBlock(), null);
     }
   }
 
   @Nonnull
+  @RequiredWriteAction
   private PsiMethod generateConstructor(@Nonnull PsiClass scope) {
     String name = scope.getName();
     LOG.assertTrue(name != null, scope.getText());
     GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(myContext.getProject());
-    GrMethod constructor = factory.createConstructorFromText(name, ArrayUtil.EMPTY_STRING_ARRAY,
-                                                                   ArrayUtil.EMPTY_STRING_ARRAY, "{}", scope);
+    GrMethod constructor =
+      factory.createConstructorFromText(name, ArrayUtil.EMPTY_STRING_ARRAY, ArrayUtil.EMPTY_STRING_ARRAY, "{}", scope);
     if (scope instanceof GroovyScriptClass) {
       constructor.getModifierList().setModifierProperty(GrModifier.DEF, true);
     }
     return (PsiMethod)scope.add(constructor);
   }
 
+  @RequiredWriteAction
   private void initializeInAnonymousClassInitializer(@Nonnull GrVariable field,
                                                      @Nonnull GrAnonymousClassDefinition scope) {
     GrClassInitializer[] initializers = scope.getInitializers();
     GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(myContext.getProject());
-    GrClassInitializer initializer = initializers.length == 0 ? (GrClassInitializer)scope.add(factory
-                                                                                                      .createClassInitializer()) : initializers[0];
+    GrClassInitializer initializer =
+        initializers.length == 0 ? (GrClassInitializer)scope.add(factory.createClassInitializer()) : initializers[0];
 
     PsiElement anchor = findAnchorForAssignment(initializer.getBlock());
     generateAssignment(field, (GrStatement)anchor, initializer.getBlock(), null);
   }
 
+  @RequiredWriteAction
   private void generateAssignment(@Nonnull GrVariable field,
                                   @Nullable GrStatement anchor,
                                   @Nonnull GrStatementOwner defaultContainer,
@@ -321,10 +334,8 @@ public class GrIntroduceFieldProcessor {
       return;
     }
 
-    GrAssignmentExpression init = (GrAssignmentExpression)GroovyPsiElementFactory.getInstance(myContext
-                                                                                                .getProject())
-                                                                                 .createExpressionFromText(mySettings.getName() + " = " + myInitializer
-                                                                                   .getText());
+    GrAssignmentExpression init = (GrAssignmentExpression)GroovyPsiElementFactory.getInstance(myContext.getProject())
+      .createExpressionFromText(mySettings.getName() + " = " + myInitializer.getText());
 
     GrStatementOwner block;
     if (anchor != null) {
@@ -351,7 +362,7 @@ public class GrIntroduceFieldProcessor {
   }
 
   @Nullable
-  private PsiElement findAnchorForAssignment(final GrCodeBlock block) {
+  private PsiElement findAnchorForAssignment(GrCodeBlock block) {
     List<PsiElement> elements = ContainerUtil.findAll(myContext.getOccurrences(), element -> PsiTreeUtil.isAncestor(block, element, true));
     if (elements.isEmpty()) {
       return null;
@@ -360,6 +371,7 @@ public class GrIntroduceFieldProcessor {
   }
 
   @Nonnull
+  @RequiredWriteAction
   private PsiElement replaceOccurrence(@Nonnull GrVariable field,
                                        @Nonnull PsiElement occurrence,
                                        @Nonnull PsiClass containingClass) {
@@ -386,8 +398,8 @@ public class GrIntroduceFieldProcessor {
   private static GrReferenceExpression createRefExpression(@Nonnull GrVariable field,
                                                            @Nonnull PsiElement place,
                                                            @Nonnull PsiClass containingClass) {
-    String qname = containingClass.getQualifiedName();
-    String prefix = qname != null ? qname + "." : "";
+    String qName = containingClass.getQualifiedName();
+    String prefix = qName != null ? qName + "." : "";
     String refText;
     if (field.hasModifierProperty(PsiModifier.STATIC)) {
       refText = prefix + field.getName();
@@ -406,7 +418,7 @@ public class GrIntroduceFieldProcessor {
     PsiType type = mySettings.getSelectedType();
     String modifier = mySettings.getVisibilityModifier();
 
-    List<String> modifiers = new ArrayList<String>();
+    List<String> modifiers = new ArrayList<>();
     if (targetClass instanceof GroovyScriptClass) {
       modifiers.add("@" + GroovyCommonClassNames.GROOVY_TRANSFORM_FIELD);
     }
