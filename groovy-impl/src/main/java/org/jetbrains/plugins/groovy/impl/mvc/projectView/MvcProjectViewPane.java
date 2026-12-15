@@ -16,6 +16,9 @@
 
 package org.jetbrains.plugins.groovy.impl.mvc.projectView;
 
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ComponentEvent;
+import consulo.ui.UIAccess;
 import consulo.application.AllIcons;
 import consulo.application.ApplicationManager;
 import consulo.application.dumb.DumbAware;
@@ -301,7 +304,8 @@ public class MvcProjectViewPane extends AbstractProjectViewPSIPane implements Id
     }
 
     @Override
-    public void selectElement(PsiElement element) {
+    @RequiredUIAccess
+    public void selectElement(PsiElement element, @Nullable ComponentEvent<?> event) {
         PsiFileSystemItem psiFile;
 
         if (!(element instanceof PsiFileSystemItem)) {
@@ -322,19 +326,22 @@ public class MvcProjectViewPane extends AbstractProjectViewPSIPane implements Id
 
         selectFile(virtualFile, false);
 
-        boolean requestFocus = true;
+        if (!(psiFile instanceof PsiFile)) {
+            selectFile(virtualFile, true);
+            return;
+        }
 
-        if (psiFile instanceof PsiFile) {
-            Editor editor = EditorHelper.openInEditor(element);
+        EditorHelper.openInEditorAsync(element, event).whenCompleteAsync((editor, error) -> {
+            if (myProject.isDisposed()) {
+                return;
+            }
             if (editor != null) {
                 ToolWindowManager.getInstance(myProject).activateEditorComponent();
-                requestFocus = false;
             }
-        }
-
-        if (requestFocus) {
-            selectFile(virtualFile, true);
-        }
+            else if (virtualFile.isValid()) {
+                selectFile(virtualFile, true);
+            }
+        }, UIAccess.current());
     }
 
     @Override

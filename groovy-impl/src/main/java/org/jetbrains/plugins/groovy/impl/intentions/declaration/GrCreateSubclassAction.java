@@ -15,6 +15,7 @@
  */
 package org.jetbrains.plugins.groovy.impl.intentions.declaration;
 
+import consulo.ui.UIAccess;
 import com.intellij.java.impl.codeInsight.CodeInsightUtil;
 import com.intellij.java.impl.codeInsight.daemon.impl.quickfix.CreateFromUsageBaseFix;
 import com.intellij.java.impl.codeInsight.intention.impl.CreateClassDialog;
@@ -121,12 +122,16 @@ public class GrCreateSubclassAction extends CreateSubclassAction {
         }
         if (!ApplicationManager.getApplication().isUnitTestMode() && !psiClass.hasTypeParameters()) {
 
-            Editor editor =
-                CodeInsightUtil.positionCursor(project, targetClass.get().getContainingFile(), targetClass.get().getLBrace());
-            if (editor == null) {
-                return targetClass.get();
-            }
-            chooseAndImplement(psiClass, project, targetClass.get(), editor);
+            GrTypeDefinition createdClass = targetClass.get();
+            UIAccess uiAccess = UIAccess.current();
+            // the editor is not available at once, the methods are chosen when the file is opened
+            CodeInsightUtil.positionCursorAsync(project, createdClass.getContainingFile(), createdClass.getLBrace())
+                .whenCompleteAsync((editor, error) -> {
+                    if (error != null || editor == null || editor.isDisposed() || project.isDisposed() || !createdClass.isValid()) {
+                        return;
+                    }
+                    chooseAndImplement(psiClass, project, createdClass, editor);
+                }, uiAccess);
         }
         return targetClass.get();
     }
@@ -162,8 +167,7 @@ public class GrCreateSubclassAction extends CreateSubclassAction {
                 ref = (GrCodeReferenceElement) clause.add(ref);
             }
             if (psiClass.hasTypeParameters() || includeClassName) {
-                final Editor editor = CodeInsightUtil.positionCursor(project, targetClass.getContainingFile(), targetClass.getLBrace());
-                TemplateBuilder templateBuilder = editor == null || ApplicationManager.getApplication().isUnitTestMode() ? null
+                TemplateBuilder templateBuilder = ApplicationManager.getApplication().isUnitTestMode() ? null
                     : TemplateBuilderFactory.getInstance().createTemplateBuilder(targetClass);
 
                 if (includeClassName && templateBuilder != null) {
@@ -191,22 +195,25 @@ public class GrCreateSubclassAction extends CreateSubclassAction {
 
                     final PsiFile containingFile = targetClass.getContainingFile();
 
-                    PsiDocumentManager.getInstance(project).doPostponedOperationsAndUnblockDocument(editor.getDocument());
+                    // the editor is not available at once, the template is started in own command when the file is opened
+                    CodeInsightUtil.positionCursor(project, containingFile, targetClass.getLBrace(), editor -> {
+                        PsiDocumentManager.getInstance(project).doPostponedOperationsAndUnblockDocument(editor.getDocument());
 
-                    TextRange textRange = targetClass.getTextRange();
-                    final int startClassOffset = textRange.getStartOffset();
-                    editor.getDocument().deleteString(textRange.getStartOffset(), textRange.getEndOffset());
-                    CreateFromUsageBaseFix.startTemplate(editor, template, project, new TemplateEditingAdapter() {
-                        @Override
-                        public void templateFinished(Template template, boolean brokenOff) {
-                            chooseAndImplement(
-                                psiClass,
-                                project,
-                                PsiTreeUtil.getParentOfType(containingFile.findElementAt(startClassOffset), GrTypeDefinition.class),
-                                editor
-                            );
-                        }
-                    }, getTitle(psiClass));
+                        TextRange textRange = targetClass.getTextRange();
+                        final int startClassOffset = textRange.getStartOffset();
+                        editor.getDocument().deleteString(textRange.getStartOffset(), textRange.getEndOffset());
+                        CreateFromUsageBaseFix.startTemplate(editor, template, project, new TemplateEditingAdapter() {
+                            @Override
+                            public void templateFinished(Template template, boolean brokenOff) {
+                                chooseAndImplement(
+                                    psiClass,
+                                    project,
+                                    PsiTreeUtil.getParentOfType(containingFile.findElementAt(startClassOffset), GrTypeDefinition.class),
+                                    editor
+                                );
+                            }
+                        }, getTitle(psiClass));
+                    });
                 }
             }
         }

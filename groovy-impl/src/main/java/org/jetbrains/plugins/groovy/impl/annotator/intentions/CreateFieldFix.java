@@ -76,11 +76,13 @@ public class CreateFieldFix {
         field = CreateFieldFromUsageHelper.insertField(myTargetClass, field, context);
         JavaCodeStyleManager.getInstance(project).shortenClassReferences(field.getParent());
 
-        Editor newEditor = IntentionUtils.positionCursor(project, myTargetClass.getContainingFile(), field);
-
-        Template template =
-            CreateFieldFromUsageHelper.setupTemplate(field, typeConstraints, myTargetClass, newEditor, context, false);
-        TemplateManager manager = TemplateManager.getInstance(project);
-        manager.startTemplate(newEditor, template);
+        PsiField createdField = field;
+        // the editor is not available at once, the template is started in own command when the file is opened
+        IntentionUtils.positionCursor(project, myTargetClass.getContainingFile(), createdField, newEditor -> {
+            Template template =
+                CreateFieldFromUsageHelper.setupTemplate(createdField, typeConstraints, myTargetClass, newEditor, context, false);
+            TemplateManager manager = TemplateManager.getInstance(project);
+            manager.startTemplate(newEditor, template);
+        });
     }
 }

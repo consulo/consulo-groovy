@@ -15,6 +15,7 @@
  */
 package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 
+import org.jetbrains.plugins.groovy.impl.intentions.base.IntentionUtils;
 import com.intellij.java.language.psi.JavaPsiFacade;
 import com.intellij.java.language.psi.PsiClassType;
 import consulo.annotation.access.RequiredReadAction;
@@ -75,18 +76,6 @@ public class CreateLocalVariableFromUsageFix implements SyntheticIntentionAction
         return myOwner.isValid() && myRefExpression.isValid();
     }
 
-    @Nullable
-    @RequiredUIAccess
-    protected static Editor positionCursor(Project project, PsiFile targetFile, PsiElement element) {
-        TextRange range = element.getTextRange();
-        int textOffset = range.getStartOffset();
-
-        VirtualFile vFile = targetFile.getVirtualFile();
-        assert vFile != null;
-        OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(project).builder(vFile).offset(textOffset).build();
-        return FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
-    }
-
     @Override
     @RequiredUIAccess
     public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
@@ -116,12 +105,15 @@ public class CreateLocalVariableFromUsageFix implements SyntheticIntentionAction
         decl = CodeInsightUtilBase.forcePsiPostprocessAndRestoreElement(decl);
         Template template = builder.buildTemplate();
 
-        Editor newEditor = positionCursor(project, myOwner.getContainingFile(), decl);
-        TextRange range = decl.getTextRange();
-        newEditor.getDocument().deleteString(range.getStartOffset(), range.getEndOffset());
+        GrVariableDeclaration createdDecl = decl;
+        // the editor is not available at once, the template is started in own command when the file is opened
+        IntentionUtils.positionCursor(project, myOwner.getContainingFile(), createdDecl, newEditor -> {
+            TextRange range = createdDecl.getTextRange();
+            newEditor.getDocument().deleteString(range.getStartOffset(), range.getEndOffset());
 
-        TemplateManager manager = TemplateManager.getInstance(project);
-        manager.startTemplate(newEditor, template);
+            TemplateManager manager = TemplateManager.getInstance(project);
+            manager.startTemplate(newEditor, template);
+        });
     }
 
     @Nullable

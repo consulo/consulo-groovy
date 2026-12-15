@@ -175,7 +175,7 @@ public abstract class MvcFramework {
           PsiDirectory psiDir = PsiManager.getInstance(module.getProject()).findDirectory(root);
           IdeView ide = DataManager.getInstance().getDataContext().getData(IdeView.KEY);
           if (ide != null) {
-            ide.selectElement(psiDir);
+            ide.selectElement(psiDir, null);
           }
 
           //also here comes fileCreated(application.properties) which manages roots and run configuration

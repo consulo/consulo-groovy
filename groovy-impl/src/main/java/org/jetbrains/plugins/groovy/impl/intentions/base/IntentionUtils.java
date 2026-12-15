@@ -15,6 +15,9 @@
  */
 package org.jetbrains.plugins.groovy.impl.intentions.base;
 
+import consulo.ui.annotation.RequiredUIAccess;
+import java.util.function.Consumer;
+import com.intellij.java.impl.codeInsight.CodeInsightUtil;
 import com.intellij.java.impl.codeInsight.daemon.impl.quickfix.CreateFromUsageUtils;
 import com.intellij.java.impl.codeInsight.daemon.impl.quickfix.CreateMethodFromUsageFix;
 import com.intellij.java.language.psi.*;
@@ -100,87 +103,108 @@ public class IntentionUtils {
     Template template = builder.buildTemplate();
 
     final PsiFile targetFile = owner.getContainingFile();
-    final Editor newEditor = positionCursor(project, targetFile, method);
-    TextRange range = method.getTextRange();
-    newEditor.getDocument().deleteString(range.getStartOffset(), range.getEndOffset());
+    PsiMethod createdMethod = method;
+    // the editor is not available at once, the template is started in own command when the file is opened
+    positionCursor(project, targetFile, createdMethod, newEditor -> {
+      TextRange range = createdMethod.getTextRange();
+      newEditor.getDocument().deleteString(range.getStartOffset(), range.getEndOffset());
 
-    TemplateManager manager = TemplateManager.getInstance(project);
+      TemplateManager manager = TemplateManager.getInstance(project);
 
 
-    TemplateEditingListener templateListener = new TemplateEditingAdapter() {
-      @Override
-      public void templateFinished(Template template, boolean brokenOff) {
-        ApplicationManager.getApplication().runWriteAction(new Runnable() {
-          @Override
-          public void run() {
-            PsiDocumentManager.getInstance(project).commitDocument(newEditor.getDocument());
-            int offset = newEditor.getCaretModel().getOffset();
-            PsiMethod method = PsiTreeUtil.findElementOfClassAtOffset(targetFile, offset - 1,
-                                                                      PsiMethod.class, false);
-            if (context instanceof PsiMethod) {
-              PsiTypeParameter[] typeParameters = ((PsiMethod)context).getTypeParameters();
-              if (typeParameters.length > 0) {
-                for (PsiTypeParameter typeParameter : typeParameters) {
-                  if (CreateMethodFromUsageFix.checkTypeParam(method, typeParameter)) {
-                    JVMElementFactory factory = JVMElementFactories.getFactory(method
-                                                                                       .getLanguage(), method.getProject());
-                    PsiTypeParameterList list = method.getTypeParameterList();
-                    if (list == null) {
-                      PsiTypeParameterList newList = factory.createTypeParameterList();
-                      list = (PsiTypeParameterList)method.addAfter(newList,
-                                                                   method.getModifierList());
+      TemplateEditingListener templateListener = new TemplateEditingAdapter() {
+        @Override
+        public void templateFinished(Template template, boolean brokenOff) {
+          ApplicationManager.getApplication().runWriteAction(new Runnable() {
+            @Override
+            public void run() {
+              PsiDocumentManager.getInstance(project).commitDocument(newEditor.getDocument());
+              int offset = newEditor.getCaretModel().getOffset();
+              PsiMethod method = PsiTreeUtil.findElementOfClassAtOffset(targetFile, offset - 1,
+                                                                        PsiMethod.class, false);
+              if (context instanceof PsiMethod) {
+                PsiTypeParameter[] typeParameters = ((PsiMethod)context).getTypeParameters();
+                if (typeParameters.length > 0) {
+                  for (PsiTypeParameter typeParameter : typeParameters) {
+                    if (CreateMethodFromUsageFix.checkTypeParam(method, typeParameter)) {
+                      JVMElementFactory factory = JVMElementFactories.getFactory(method
+                                                                                         .getLanguage(), method.getProject());
+                      PsiTypeParameterList list = method.getTypeParameterList();
+                      if (list == null) {
+                        PsiTypeParameterList newList = factory.createTypeParameterList();
+                        list = (PsiTypeParameterList)method.addAfter(newList,
+                                                                     method.getModifierList());
+                      }
+                      list.add(factory.createTypeParameter(typeParameter.getName(),
+                                                           typeParameter.getExtendsList().getReferencedTypes()));
                     }
-                    list.add(factory.createTypeParameter(typeParameter.getName(),
-                                                         typeParameter.getExtendsList().getReferencedTypes()));
                   }
                 }
               }
-            }
-            if (method != null) {
-              try {
-                boolean hasNoReturnType = method.getReturnTypeElement() == null && method
-                  instanceof GrMethod;
-                if (hasNoReturnType) {
-                  ((GrMethod)method).setReturnType(PsiType.VOID);
-                }
-                if (method.getBody() != null) {
-                  FileTemplateManager templateManager = FileTemplateManager.getInstance();
-                  FileTemplate fileTemplate = templateManager.getCodeTemplate(GroovyTemplates
-                                                                                .GROOVY_FROM_USAGE_METHOD_BODY);
+              if (method != null) {
+                try {
+                  boolean hasNoReturnType = method.getReturnTypeElement() == null && method
+                    instanceof GrMethod;
+                  if (hasNoReturnType) {
+                    ((GrMethod)method).setReturnType(PsiType.VOID);
+                  }
+                  if (method.getBody() != null) {
+                    FileTemplateManager templateManager = FileTemplateManager.getInstance();
+                    FileTemplate fileTemplate = templateManager.getCodeTemplate(GroovyTemplates
+                                                                                  .GROOVY_FROM_USAGE_METHOD_BODY);
 
-                  PsiClass containingClass = method.getContainingClass();
-                  LOG.assertTrue(!containingClass.isInterface() || GrTraitUtil.isTrait
-                    (containingClass), "Interface bodies should be already set up");
-                  CreateFromUsageUtils.setupMethodBody(method, containingClass, fileTemplate);
+                    PsiClass containingClass = method.getContainingClass();
+                    LOG.assertTrue(!containingClass.isInterface() || GrTraitUtil.isTrait
+                      (containingClass), "Interface bodies should be already set up");
+                    CreateFromUsageUtils.setupMethodBody(method, containingClass, fileTemplate);
+                  }
+                  if (hasNoReturnType) {
+                    ((GrMethod)method).setReturnType(null);
+                  }
                 }
-                if (hasNoReturnType) {
-                  ((GrMethod)method).setReturnType(null);
+                catch (IncorrectOperationException e) {
+                  LOG.error(e);
                 }
-              }
-              catch (IncorrectOperationException e) {
-                LOG.error(e);
-              }
 
-              CreateFromUsageUtils.setupEditor(method, newEditor);
+                CreateFromUsageUtils.setupEditor(method, newEditor);
+              }
             }
-          }
-        });
-      }
-    };
-    manager.startTemplate(newEditor, template, templateListener);
+          });
+        }
+      };
+      manager.startTemplate(newEditor, template, templateListener);
+    });
   }
 
-  public static Editor positionCursor(@Nonnull Project project,
-                                      @Nonnull PsiFile targetFile,
-                                      @Nonnull PsiElement element) {
+  /**
+   * Opens the editor at the element, nothing waits for it.
+   */
+  public static void positionCursor(@Nonnull Project project,
+                                    @Nonnull PsiFile targetFile,
+                                    @Nonnull PsiElement element) {
     int textOffset = element.getTextOffset();
     VirtualFile virtualFile = targetFile.getVirtualFile();
     if (virtualFile != null) {
       OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).offset(textOffset).build();
-      return FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
+      FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true);
     }
-    else {
-      return null;
+  }
+
+  /**
+   * Opens the editor at the element; when it is opened, runs the action with it in a command of its own, under write
+   * action. The action is not run when the editor cannot be opened, or the element did not live till then.
+   */
+  @RequiredUIAccess
+  public static void positionCursor(@Nonnull Project project,
+                                    @Nonnull PsiFile targetFile,
+                                    @Nonnull PsiElement element,
+                                    @Nonnull Consumer<Editor> action) {
+    int textOffset = element.getTextOffset();
+    VirtualFile virtualFile = targetFile.getVirtualFile();
+    if (virtualFile == null) {
+      return;
     }
+    OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).offset(textOffset).build();
+    CodeInsightUtil.runInEditor(project, element, FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true), action);
   }
 }

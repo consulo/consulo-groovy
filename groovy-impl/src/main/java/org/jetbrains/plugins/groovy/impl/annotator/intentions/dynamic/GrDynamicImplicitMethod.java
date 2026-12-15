@@ -15,6 +15,11 @@
  */
 package org.jetbrains.plugins.groovy.impl.annotator.intentions.dynamic;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.Navigatable;
+import consulo.navigation.NavigateOptions;
 import com.intellij.java.language.psi.*;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
@@ -171,9 +176,8 @@ public class GrDynamicImplicitMethod extends GrLightMethodBuilder implements GrD
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        DynamicToolWindowWrapper.getInstance(getProject()).getToolWindow().activate(
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> DynamicToolWindowWrapper.getInstance(getProject()).getToolWindow().activate(
             () -> {
                 DynamicToolWindowWrapper toolWindowWrapper = DynamicToolWindowWrapper.getInstance(getProject());
                 TreeTable treeTable = toolWindowWrapper.getTreeTable();
@@ -247,19 +251,12 @@ public class GrDynamicImplicitMethod extends GrLightMethodBuilder implements GrD
                 treeTable.repaint();
             },
             true
-        );
+        ));
     }
 
     @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return false;
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigate() {
-        return true;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.NAVIGATE;
     }
 
     @Override

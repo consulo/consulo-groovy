@@ -165,55 +165,57 @@ public class GrAliasImportIntention extends Intention {
         );
         Template built = templateBuilder.buildTemplate();
 
-        Editor newEditor = IntentionUtils.positionCursor(project, file, templateImport);
-        Document document = newEditor.getDocument();
+        // the editor is not available at once, the template is started in own command when the file is opened
+        IntentionUtils.positionCursor(project, file, templateImport, newEditor -> {
+            Document document = newEditor.getDocument();
 
-        final RangeMarker contextImportPointer = document.createRangeMarker(context.getTextRange());
+            final RangeMarker contextImportPointer = document.createRangeMarker(context.getTextRange());
 
-        final TextRange range = templateImport.getTextRange();
-        document.deleteString(range.getStartOffset(), range.getEndOffset());
+            final TextRange range = templateImport.getTextRange();
+            document.deleteString(range.getStartOffset(), range.getEndOffset());
 
-        final String name = resolved.getName();
+            final String name = resolved.getName();
 
-        TemplateManager manager = TemplateManager.getInstance(project);
-        manager.startTemplate(
-            newEditor,
-            built,
-            new TemplateEditingAdapter() {
-                @Override
-                @RequiredWriteAction
-                public void templateFinished(Template template, boolean brokenOff) {
-                    GrImportStatement importStatement =
-                        Application.get().runReadAction((Supplier<GrImportStatement>) () -> PsiTreeUtil.findElementOfClassAtOffset(
-                            file,
-                            range.getStartOffset(),
-                            GrImportStatement.class,
-                            true
-                        ));
+            TemplateManager manager = TemplateManager.getInstance(project);
+            manager.startTemplate(
+                newEditor,
+                built,
+                new TemplateEditingAdapter() {
+                    @Override
+                    @RequiredWriteAction
+                    public void templateFinished(Template template, boolean brokenOff) {
+                        GrImportStatement importStatement =
+                            Application.get().runReadAction((Supplier<GrImportStatement>) () -> PsiTreeUtil.findElementOfClassAtOffset(
+                                file,
+                                range.getStartOffset(),
+                                GrImportStatement.class,
+                                true
+                            ));
 
-                    if (brokenOff) {
-                        if (importStatement != null) {
-                            Application.get().runWriteAction(importStatement::delete);
+                        if (brokenOff) {
+                            if (importStatement != null) {
+                                Application.get().runWriteAction(importStatement::delete);
+                            }
+                            return;
                         }
-                        return;
+
+                        updateRefs(usages, name, importStatement);
+
+                        Application.get().runWriteAction(() -> {
+                            GrImportStatement importContext = PsiTreeUtil.findElementOfClassAtRange(
+                                file,
+                                contextImportPointer.getStartOffset(),
+                                contextImportPointer.getEndOffset(),
+                                GrImportStatement.class
+                            );
+                            if (importContext != null) {
+                                importContext.delete();
+                            }
+                        });
                     }
-
-                    updateRefs(usages, name, importStatement);
-
-                    Application.get().runWriteAction(() -> {
-                        GrImportStatement importContext = PsiTreeUtil.findElementOfClassAtRange(
-                            file,
-                            contextImportPointer.getStartOffset(),
-                            contextImportPointer.getEndOffset(),
-                            GrImportStatement.class
-                        );
-                        if (importContext != null) {
-                            importContext.delete();
-                        }
-                    });
                 }
-            }
-        );
+            );
+        });
     }
 
     @RequiredUIAccess

@@ -15,6 +15,7 @@
  */
 package org.jetbrains.plugins.groovy.impl.compiler;
 
+import consulo.navigation.NavigationRunner;
 import com.intellij.java.language.psi.JavaPsiFacade;
 import com.intellij.java.language.psi.PsiClass;
 import consulo.annotation.access.RequiredReadAction;
@@ -85,7 +86,7 @@ public class GroovyStubNotificationProvider implements EditorNotificationProvide
                          PsiClass
                            original = findClassByStub(project, file);
                          if (original != null) {
-                           original.navigate(true);
+                           NavigationRunner.navigate(project, original, true);
                          }
                        }));
     builder.withAction(LocalizeValue.localizeTODO("Exclude from stub generation"),

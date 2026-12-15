@@ -15,6 +15,11 @@
  */
 package org.jetbrains.plugins.groovy.impl.annotator.intentions.dynamic;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.Navigatable;
+import consulo.navigation.NavigateOptions;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.javadoc.PsiDocComment;
 import consulo.annotation.access.RequiredReadAction;
@@ -111,13 +116,8 @@ public class GrDynamicImplicitProperty extends GrImplicitVariableImpl implements
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        if (canNavigateToSource()) {
-            super.navigate(requestFocus);
-            return;
-        }
-        DynamicToolWindowWrapper.getInstance(myProject).getToolWindow().activate(
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> DynamicToolWindowWrapper.getInstance(myProject).getToolWindow().activate(
             () -> {
                 DynamicToolWindowWrapper toolWindowWrapper = DynamicToolWindowWrapper.getInstance(myProject);
                 TreeTable treeTable = toolWindowWrapper.getTreeTable();
@@ -177,19 +177,12 @@ public class GrDynamicImplicitProperty extends GrImplicitVariableImpl implements
 
             },
             true
-        );
+        ));
     }
 
     @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return false;
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigate() {
-        return true;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.NAVIGATE;
     }
 
     @Override

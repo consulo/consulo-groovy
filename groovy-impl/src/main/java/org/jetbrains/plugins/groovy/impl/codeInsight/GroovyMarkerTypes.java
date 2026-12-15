@@ -15,6 +15,7 @@
  */
 package org.jetbrains.plugins.groovy.impl.codeInsight;
 
+import consulo.navigation.NavigationRunner;
 import com.intellij.java.impl.codeInsight.daemon.impl.GutterIconTooltipHelper;
 import com.intellij.java.impl.codeInsight.daemon.impl.LineMarkerNavigator;
 import com.intellij.java.impl.codeInsight.daemon.impl.MarkerType;
@@ -416,7 +417,7 @@ public class GroovyMarkerTypes {
             ItemWithPresentation<PsiMethod> only = getTheOnlyOneElement();
             PsiMethod element = only == null ? null : only.dereference();
             if (element != null) {
-                element.navigate(true);
+                NavigationRunner.navigate(element.getProject(), element, true);
                 myPopup.cancel();
             }
         }
