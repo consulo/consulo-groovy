@@ -5,7 +5,6 @@ import com.intellij.codeInsight.completion.impl.CamelHumpMatcher;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.codeInsight.lookup.LookupManager;
 import consulo.ide.impl.idea.codeInsight.lookup.impl.LookupImpl;
-import java.util.function.Predicate;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.java.language.psi.PsiMember;
 import com.intellij.java.language.psi.PsiPackage;
@@ -16,7 +15,6 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariable;
 import org.jetbrains.plugins.groovy.util.TestUtils;
 
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -49,20 +47,15 @@ public abstract class CompletionTestBase extends JavaCodeInsightFixtureTestCase 
       if (lookup != null) {
         List<LookupElement> items = lookup.getItems();
         if (!addReferenceVariants()) {
-          items = ContainerUtil.findAll(items, new Predicate<LookupElement>() {
-            @Override
-            public boolean test(LookupElement lookupElement) {
-              final Object o = lookupElement.getObject();
+          items = ContainerUtil.findAll(
+            items,
+            lookupElement -> {
+              Object o = lookupElement.getObject();
               return !(o instanceof PsiMember) && !(o instanceof GrVariable) && !(o instanceof GroovyResolveResult) && !(o instanceof PsiPackage);
             }
-          });
+          );
         }
-        Collections.sort(items, new Comparator<LookupElement>() {
-          @Override
-          public int compare(LookupElement o1, LookupElement o2) {
-            return o1.getLookupString().compareTo(o2.getLookupString());
-          }
-        });
+        Collections.sort(items, (LookupElement o1, LookupElement o2) -> o1.getLookupString().compareTo(o2.getLookupString()));
         result = "";
         for (LookupElement item : items) {
           result = result + "\n" + item.getLookupString();

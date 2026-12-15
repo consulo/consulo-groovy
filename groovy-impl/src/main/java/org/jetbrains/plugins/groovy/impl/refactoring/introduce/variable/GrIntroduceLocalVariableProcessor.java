@@ -17,13 +17,13 @@ package org.jetbrains.plugins.groovy.impl.refactoring.introduce.variable;
 
 import com.intellij.java.impl.refactoring.util.RefactoringUtil;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import consulo.language.psi.PsiUtilCore;
 import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringUtil;
@@ -39,6 +39,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrAc
 import org.jetbrains.plugins.groovy.lang.psi.api.util.GrStatementOwner;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -67,6 +68,7 @@ public abstract class GrIntroduceLocalVariableProcessor {
   }
 
   @Nonnull
+  @RequiredWriteAction
   public GrVariable processExpression(@Nonnull GrVariableDeclaration declaration) {
     resolveLocalConflicts(myContext.getScope(), mySettings.getName());
 
@@ -85,25 +87,23 @@ public abstract class GrIntroduceLocalVariableProcessor {
   protected abstract void refreshPositionMarker(PsiElement e);
 
   private static boolean isControlStatementBranch(GrStatement statement) {
-    return statement.getParent() instanceof GrLoopStatement && statement == ((GrLoopStatement)statement.getParent
-      ()).getBody() || statement.getParent() instanceof GrIfStatement && (statement == ((GrIfStatement)
-      statement.getParent()).getThenBranch() || statement == ((GrIfStatement)statement.getParent())
-      .getElseBranch());
+    return statement.getParent() instanceof GrLoopStatement loop && statement == loop.getBody()
+      || statement.getParent() instanceof GrIfStatement ifs && (statement == ifs.getThenBranch() || statement == ifs.getElseBranch());
   }
 
+  @RequiredWriteAction
   private PsiElement[] processOccurrences() {
-
-    List<PsiElement> result = ContainerUtil.newArrayList();
+    List<PsiElement> result = new ArrayList<>();
 
     GrReferenceExpression templateRef = GroovyPsiElementFactory.getInstance(myContext.getProject())
                                                                .createReferenceExpressionFromText(mySettings.getName());
     for (PsiElement occurrence : myOccurrences) {
-      if (!(occurrence instanceof GrExpression)) {
+      if (!(occurrence instanceof GrExpression expression)) {
         throw new IncorrectOperationException("Expression occurrence to be replaced is not instance of " +
                                                 "GroovyPsiElement");
       }
 
-      GrExpression replaced = ((GrExpression)occurrence).replaceWithExpression(templateRef, true);
+      GrExpression replaced = expression.replaceWithExpression(templateRef, true);
       result.add(replaced);
     }
 
@@ -120,19 +120,18 @@ public abstract class GrIntroduceLocalVariableProcessor {
     return (GrExpression)myOccurrences[0];
   }
 
+  @RequiredWriteAction
   private static void resolveLocalConflicts(@Nonnull PsiElement tempContainer, @Nonnull String varName) {
     for (PsiElement child : tempContainer.getChildren()) {
-      if (child instanceof GrReferenceExpression && !child.getText().contains(".")) {
-        PsiReference psiReference = child.getReference();
+      if (child instanceof GrReferenceExpression refExpr && !child.getText().contains(".")) {
+        PsiReference psiReference = refExpr.getReference();
         if (psiReference != null) {
           PsiElement resolved = psiReference.resolve();
           if (resolved != null) {
             String fieldName = getFieldName(resolved);
             if (fieldName != null && varName.equals(fieldName)) {
-              GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(tempContainer
-                                                                                      .getProject());
-              ((GrReferenceExpression)child).replaceWithExpression(factory.createExpressionFromText
-                ("this." + child.getText()), true);
+              GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(tempContainer.getProject());
+              refExpr.replaceWithExpression(factory.createExpressionFromText("this." + child.getText()), true);
             }
           }
         }
@@ -144,6 +143,7 @@ public abstract class GrIntroduceLocalVariableProcessor {
   }
 
   @Nonnull
+  @RequiredWriteAction
   private GrVariable insertVariableDefinition(@Nonnull GrVariableDeclaration declaration,
                                               @Nonnull GrStatement anchor,
                                               @Nullable PsiElement expression) throws IncorrectOperationException {
@@ -170,9 +170,8 @@ public abstract class GrIntroduceLocalVariableProcessor {
     GrStatementOwner block = (GrStatementOwner)anchor.getParent();
 
     if (usedLabel != null && expressionMustBeDeleted && anchorEqualsExpression) {
-      GrLabeledStatement definitionWithLabel = (GrLabeledStatement)GroovyPsiElementFactory.getInstance(anchor
-                                                                                                         .getProject())
-                                                                                          .createStatementFromText(usedLabel + ": foo()");
+      GrLabeledStatement definitionWithLabel = (GrLabeledStatement)GroovyPsiElementFactory.getInstance(anchor.getProject())
+        .createStatementFromText(usedLabel + ": foo()");
       GrLabeledStatement inserted = insertStatement(definitionWithLabel, anchor, block, true);
       declaration = inserted.getStatement().replaceWithStatement(declaration);
     }
@@ -184,18 +183,18 @@ public abstract class GrIntroduceLocalVariableProcessor {
     GrVariable variable = declaration.getVariables()[0];
     JavaCodeStyleManager.getInstance(declaration.getProject()).shortenClassReferences(declaration);
 
-
-    PsiElement markerPlace = expressionMustBeDeleted ? variable : isInsideControlStatement ? declaration.getParent
-      () : expression;
+    PsiElement markerPlace = expressionMustBeDeleted ? variable
+      : isInsideControlStatement ? declaration.getParent()
+      : expression;
     refreshPositionMarker(markerPlace);
 
     return variable;
   }
 
-  private static <T extends GrStatement> T insertStatement(T declaration,
-                                                           GrStatement anchor,
-                                                           GrStatementOwner block,
-                                                           boolean replaceAnchor) {
+  @RequiredWriteAction
+  @SuppressWarnings("unchecked")
+  private static <T extends GrStatement>
+  T insertStatement(T declaration, GrStatement anchor, GrStatementOwner block, boolean replaceAnchor) {
     if (replaceAnchor) {
       return (T)anchor.replace(declaration);
     }
@@ -205,9 +204,9 @@ public abstract class GrIntroduceLocalVariableProcessor {
   }
 
   @Nonnull
+  @RequiredWriteAction
   static GrStatement insertBraces(@Nonnull GrStatement anchor) {
-    GrBlockStatement blockStatement = GroovyPsiElementFactory.getInstance(anchor.getProject())
-                                                             .createBlockStatement();
+    GrBlockStatement blockStatement = GroovyPsiElementFactory.getInstance(anchor.getProject()).createBlockStatement();
 
     blockStatement.getBlock().addStatementBefore(anchor, null);
     GrBlockStatement newBlockStatement = ((GrBlockStatement)anchor.replace(blockStatement));
@@ -226,5 +225,4 @@ public abstract class GrIntroduceLocalVariableProcessor {
     }
     return element instanceof GrField ? ((GrField)element).getName() : null;
   }
-
 }

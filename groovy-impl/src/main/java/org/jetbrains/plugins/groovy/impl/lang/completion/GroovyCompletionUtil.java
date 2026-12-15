@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.jetbrains.plugins.groovy.impl.lang.completion;
 
 import com.intellij.java.impl.codeInsight.completion.AllClassesGetter;
@@ -25,10 +24,11 @@ import com.intellij.java.language.psi.util.InheritanceUtil;
 import com.intellij.java.language.psi.util.PsiFormatUtil;
 import com.intellij.java.language.psi.util.PsiFormatUtilBase;
 import com.intellij.java.language.psi.util.TypeConversionUtil;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.matcher.PrefixMatcher;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorEx;
 import consulo.codeEditor.HighlighterIterator;
 import consulo.component.util.Iconable;
 import consulo.document.Document;
@@ -51,9 +51,8 @@ import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.CharArrayUtil;
 import consulo.util.lang.StringUtil;
-import java.util.function.Predicate;
-import consulo.util.lang.function.Conditions;
-import org.jetbrains.annotations.NonNls;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.lexer.TokenSets;
 import org.jetbrains.plugins.groovy.lang.psi.GrControlFlowOwner;
@@ -89,8 +88,7 @@ import org.jetbrains.plugins.groovy.lang.psi.util.GroovyPropertyUtils;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.ResolveUtil;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -100,7 +98,6 @@ import java.util.function.Consumer;
  * @author ilyas
  */
 public class GroovyCompletionUtil {
-
   private GroovyCompletionUtil() {
   }
 
@@ -110,9 +107,9 @@ public class GroovyCompletionUtil {
    * @param statement
    * @return
    */
+  @RequiredReadAction
   public static boolean endsWithExpression(PsiElement statement) {
-    while (statement != null &&
-           !(statement instanceof GrExpression)) {
+    while (statement != null && !(statement instanceof GrExpression)) {
       statement = statement.getLastChild();
       if (statement instanceof PsiErrorElement) {
         statement = nearestLeftSibling(statement);
@@ -122,6 +119,7 @@ public class GroovyCompletionUtil {
   }
 
   @Nullable
+  @RequiredReadAction
   public static PsiElement nearestLeftSibling(PsiElement elem) {
     elem = elem.getPrevSibling();
     while (elem != null &&
@@ -134,6 +132,7 @@ public class GroovyCompletionUtil {
   }
 
   @Nullable
+  @RequiredReadAction
   public static PsiElement nearestLeftLeaf(PsiElement elem) {
     elem = PsiTreeUtil.prevLeaf(elem);
     while (elem != null &&
@@ -152,6 +151,7 @@ public class GroovyCompletionUtil {
    * @param canBeAfterBrace May be after '{' symbol or not
    * @return
    */
+  @RequiredReadAction
   public static boolean isNewStatement(PsiElement element, boolean canBeAfterBrace) {
     PsiElement previousLeaf = getLeafByOffset(element.getTextRange().getStartOffset() - 1, element);
     previousLeaf = PsiImplUtil.realPrevious(previousLeaf);
@@ -167,6 +167,7 @@ public class GroovyCompletionUtil {
   }
 
   @Nullable
+  @RequiredReadAction
   public static PsiElement getLeafByOffset(int offset, PsiElement element) {
     if (offset < 0) {
       return null;
@@ -181,6 +182,7 @@ public class GroovyCompletionUtil {
   /**
    * return true, if the element is first element after modifiers and there is no type element
    */
+  @RequiredReadAction
   public static boolean isFirstElementAfterPossibleModifiersInVariableDeclaration(PsiElement element, boolean acceptParameter) {
     if (element.getParent() instanceof GrTypeDefinitionBody && !(element instanceof PsiComment)) {
       //is first on the line?
@@ -206,12 +208,11 @@ public class GroovyCompletionUtil {
     return variableDeclaration.getVariables()[0] == parent;
   }
 
-  private static final TokenSet SEPARATORS = TokenSet.create(GroovyTokenTypes.mNLS,
-                                                             GroovyTokenTypes.mSEMI);
+  private static final TokenSet SEPARATORS = TokenSet.create(GroovyTokenTypes.mNLS, GroovyTokenTypes.mSEMI);
 
+  @RequiredReadAction
   public static boolean asSimpleVariable(PsiElement context) {
-    return isInTypeDefinitionBody(context) &&
-           isNewStatement(context, true);
+    return isInTypeDefinitionBody(context) && isNewStatement(context, true);
   }
 
   public static boolean isInTypeDefinitionBody(PsiElement context) {
@@ -221,6 +222,7 @@ public class GroovyCompletionUtil {
            context.getParent() instanceof GrTypeDefinitionBody;
   }
 
+  @RequiredReadAction
   public static boolean asVariableInBlock(PsiElement context) {
     if (context.getParent() instanceof GrReferenceExpression) {
       PsiElement parent = context.getParent().getParent();
@@ -235,21 +237,22 @@ public class GroovyCompletionUtil {
     return context.getParent() instanceof GrTypeDefinitionBody && isNewStatement(context, true);
   }
 
+  @RequiredReadAction
   public static boolean asTypedMethod(PsiElement context) {
-    return context.getParent() instanceof GrReferenceElement &&
-           context.getParent().getParent() instanceof GrTypeElement &&
-           context.getParent().getParent().getParent() instanceof GrMethod &&
-           context.getParent().getParent().getParent().getParent() instanceof GrTypeDefinitionBody &&
-           context.getTextRange().getStartOffset() ==
-           context.getParent().getParent().getParent().getParent().getTextRange().getStartOffset();
+    return context.getParent() instanceof GrReferenceElement refElem
+      && refElem.getParent() instanceof GrTypeElement typeElement
+      && typeElement.getParent() instanceof GrMethod method
+      && method.getParent() instanceof GrTypeDefinitionBody typeDefBody
+      && context.getTextRange().getStartOffset() == typeDefBody.getTextRange().getStartOffset();
   }
 
 
+  @RequiredReadAction
   public static List<LookupElement> getCompletionVariants(GroovyResolveResult[] candidates,
                                                           boolean afterNew,
                                                           PrefixMatcher matcher,
                                                           PsiElement position) {
-    List<LookupElement> result = ContainerUtil.newArrayList();
+    List<LookupElement> result = new ArrayList<>();
     for (GroovyResolveResult candidate : candidates) {
       result.addAll(createLookupElements(candidate, afterNew, matcher, position));
       ProgressManager.checkCanceled();
@@ -258,11 +261,12 @@ public class GroovyCompletionUtil {
     return result;
   }
 
+  @RequiredReadAction
   public static List<LookupElement> getCompletionVariants(List<GroovyResolveResult> candidates,
                                                           boolean afterNew,
                                                           PrefixMatcher matcher,
                                                           PsiElement position) {
-    List<LookupElement> result = ContainerUtil.newArrayList();
+    List<LookupElement> result = new ArrayList<>();
     for (GroovyResolveResult candidate : candidates) {
       result.addAll(createLookupElements(candidate, afterNew, matcher, position));
       ProgressManager.checkCanceled();
@@ -271,55 +275,55 @@ public class GroovyCompletionUtil {
     return result;
   }
 
-
+  @RequiredReadAction
   public static List<? extends LookupElement> createLookupElements(@Nonnull GroovyResolveResult candidate,
                                                                    boolean afterNew,
                                                                    @Nonnull PrefixMatcher matcher,
                                                                    @Nullable PsiElement position) {
     PsiElement element = candidate.getElement();
     PsiElement context = candidate.getCurrentFileResolveContext();
-    if (context instanceof GrImportStatement && element != null) {
+    if (context instanceof GrImportStatement importStmt && element != null) {
       if (element instanceof PsiPackage) {
         return Collections.emptyList();
       }
 
-      String importedName = ((GrImportStatement)context).getImportedName();
+      String importedName = importStmt.getImportedName();
       if (importedName != null) {
-        if (!(matcher.prefixMatches(importedName) ||
-              element instanceof PsiMethod && getterMatches(matcher, (PsiMethod)element, importedName) ||
-              element instanceof PsiMethod && setterMatches(matcher, (PsiMethod)element, importedName))
-          ) {
+        if (!(matcher.prefixMatches(importedName)
+            || element instanceof PsiMethod getter && getterMatches(matcher, getter, importedName)
+            || element instanceof PsiMethod setter && setterMatches(matcher, setter, importedName))) {
           return Collections.emptyList();
         }
 
-        GrCodeReferenceElement importReference = ((GrImportStatement)context).getImportReference();
+        GrCodeReferenceElement importReference = importStmt.getImportReference();
         if (importReference != null) {
-          boolean alias = ((GrImportStatement)context).isAliasedImport();
+          boolean alias = importStmt.isAliasedImport();
           for (GroovyResolveResult r : importReference.multiResolve(false)) {
             PsiElement resolved = r.getElement();
             if (context.getManager().areElementsEquivalent(resolved, element) && (alias || !(element instanceof PsiClass))) {
               return generateLookupForImportedElement(candidate, importedName);
             }
-            else {
-              if (resolved instanceof PsiField && element instanceof PsiMethod && GroovyPropertyUtils
-                .isAccessorFor((PsiMethod)element, (PsiField)resolved)) {
-                return generateLookupForImportedElement(candidate, GroovyPropertyUtils.getAccessorPrefix((PsiMethod)element) + GroovyPropertyUtils
-                  .capitalize(importedName));
-              }
+            else if (resolved instanceof PsiField field
+              && element instanceof PsiMethod method
+              && GroovyPropertyUtils.isAccessorFor(method, field)) {
+              return generateLookupForImportedElement(
+                  candidate,
+                  GroovyPropertyUtils.getAccessorPrefix(method) + GroovyPropertyUtils.capitalize(importedName)
+              );
             }
           }
         }
       }
     }
 
-    String name = element instanceof PsiNamedElement ? ((PsiNamedElement)element).getName() :   element.getText();
+    String name = element instanceof PsiNamedElement namedElem ? namedElem.getName() : element.getText();
     if (name == null || !matcher.prefixMatches(name)) {
       return Collections.emptyList();
     }
 
-    if (element instanceof PsiClass) {
+    if (element instanceof PsiClass psiClass) {
       return JavaClassNameCompletionContributor
-        .createClassLookupItems((PsiClass)element, afterNew, new GroovyClassNameInsertHandler(), Conditions.<PsiClass>alwaysTrue());
+        .createClassLookupItems(psiClass, afterNew, new GroovyClassNameInsertHandler(), object -> true);
     }
 
     LookupElementBuilder builder = LookupElementBuilder.create(element instanceof PsiPackage ? element : candidate, name);
@@ -331,16 +335,18 @@ public class GroovyCompletionUtil {
   }
 
   private static boolean getterMatches(PrefixMatcher matcher, PsiMethod element, String importedName) {
-    return GroovyPropertyUtils.isSimplePropertyGetter(element) &&
-           (matcher.prefixMatches(GroovyPropertyUtils.getGetterNameNonBoolean(importedName)) ||
-            element.getReturnType() == PsiType.BOOLEAN && matcher.prefixMatches(GroovyPropertyUtils.getGetterNameBoolean(importedName)));
+    return GroovyPropertyUtils.isSimplePropertyGetter(element)
+      && (matcher.prefixMatches(GroovyPropertyUtils.getGetterNameNonBoolean(importedName)) ||
+      element.getReturnType() == PsiType.BOOLEAN && matcher.prefixMatches(GroovyPropertyUtils.getGetterNameBoolean(importedName)));
   }
 
+  @RequiredReadAction
   public static LookupElement createClassLookupItem(PsiClass psiClass) {
     assert psiClass.isValid();
     return AllClassesGetter.createLookupItem(psiClass, new GroovyClassNameInsertHandler());
   }
 
+  @RequiredReadAction
   private static List<? extends LookupElement> generateLookupForImportedElement(GroovyResolveResult resolveResult, String importedName) {
     PsiElement element = resolveResult.getElement();
     assert element != null;
@@ -349,16 +355,17 @@ public class GroovyCompletionUtil {
     return Arrays.asList(setupLookupBuilder(element, substitutor, builder, null));
   }
 
+  @RequiredReadAction
   public static LookupElement createLookupElement(PsiNamedElement o) {
     return setupLookupBuilder(o, PsiSubstitutor.EMPTY, LookupElementBuilder.create(o, o.getName()), null);
   }
 
+  @RequiredReadAction
   private static LookupElementBuilder setupLookupBuilder(PsiElement element,
                                                          PsiSubstitutor substitutor,
                                                          LookupElementBuilder builder,
                                                          @Nullable PsiElement position) {
-    builder = builder.withIcon(IconDescriptorUpdaters.getIcon(element, Iconable.ICON_FLAG_VISIBILITY | Iconable
-			.ICON_FLAG_READ_STATUS))
+    builder = builder.withIcon(IconDescriptorUpdaters.getIcon(element, Iconable.ICON_FLAG_VISIBILITY | Iconable.ICON_FLAG_READ_STATUS))
       .withInsertHandler(GroovyInsertHandler.INSTANCE);
     builder = setTailText(element, builder, substitutor);
     builder = setTypeText(element, builder, substitutor, position);
@@ -378,8 +385,11 @@ public class GroovyCompletionUtil {
       String tailText = getPackageText((PsiClass)element);
       PsiClass psiClass = (PsiClass)element;
       if ((substitutor == null || substitutor.getSubstitutionMap().isEmpty()) && psiClass.getTypeParameters().length > 0) {
-        tailText = "<" + StringUtil.join(psiClass.getTypeParameters(),
-                                         psiTypeParameter -> psiTypeParameter.getName(), "," + (showSpaceAfterComma(psiClass) ? " " : "")) + ">" + tailText;
+        tailText = "<" + StringUtil.join(
+            psiClass.getTypeParameters(),
+            PsiNamedElement::getName,
+            "," + (showSpaceAfterComma(psiClass) ? " " : "")
+        ) + ">" + tailText;
       }
       builder = builder.withTailText(tailText, true);
     }
@@ -388,34 +398,33 @@ public class GroovyCompletionUtil {
   }
 
   private static String getPackageText(PsiClass psiClass) {
-    @NonNls String packageName = PsiFormatUtil.getPackageDisplayName(psiClass);
+    String packageName = PsiFormatUtil.getPackageDisplayName(psiClass);
     return " (" + packageName + ")";
   }
-
 
   private static boolean showSpaceAfterComma(PsiClass element) {
     return CodeStyleSettingsManager.getSettings(element.getProject()).SPACE_AFTER_COMMA;
   }
 
-
+  @RequiredReadAction
   private static LookupElementBuilder setTypeText(PsiElement element,
                                                   LookupElementBuilder builder,
                                                   PsiSubstitutor substitutor,
                                                   @Nullable PsiElement position) {
     PsiType type = null;
-    if (element instanceof GrVariable) {
-      if (position != null && PsiUtil.isLocalVariable(element)) {
-        type = TypeInferenceHelper.getInferredType(position, ((GrVariable)element).getName());
+    if (element instanceof GrVariable variable) {
+      if (position != null && PsiUtil.isLocalVariable(variable)) {
+        type = TypeInferenceHelper.getInferredType(position, variable.getName());
       }
       else {
-        type = ((GrVariable)element).getTypeGroovy();
+        type = variable.getTypeGroovy();
       }
     }
-    else if (element instanceof PsiVariable) {
-      type = ((PsiVariable)element).getType();
+    else if (element instanceof PsiVariable variable) {
+      type = variable.getType();
     }
-    else if (element instanceof PsiMethod) {
-      type = substitutor.substitute(((PsiMethod)element).getReturnType());
+    else if (element instanceof PsiMethod method) {
+      type = substitutor.substitute(method.getReturnType());
     }
     return type != null ? builder.withTypeText(type.getPresentableText()) : builder;
   }
@@ -423,15 +432,13 @@ public class GroovyCompletionUtil {
   public static boolean hasConstructorParameters(@Nonnull PsiClass clazz, @Nonnull PsiElement place) {
     GroovyResolveResult[] constructors = ResolveUtil.getAllClassConstructors(clazz, PsiSubstitutor.EMPTY, null, place);
 
-
-    boolean hasSetters = ContainerUtil.find(clazz.getAllMethods(), method -> GroovyPropertyUtils.isSimplePropertySetter(method)) != null;
+    boolean hasSetters = ContainerUtil.find(clazz.getAllMethods(), GroovyPropertyUtils::isSimplePropertySetter) != null;
 
     boolean hasParameters = false;
     boolean hasAccessibleConstructors = false;
     for (GroovyResolveResult result : constructors) {
-      PsiElement element = result.getElement();
-      if (element instanceof PsiMethod) {
-        if (((PsiMethod)element).getParameterList().getParametersCount() > 0) {
+      if (result.getElement() instanceof PsiMethod method) {
+        if (method.getParameterList().getParametersCount() > 0) {
           hasParameters = true;
         }
         if (result.isAccessible()) {
@@ -444,12 +451,12 @@ public class GroovyCompletionUtil {
     return !hasAccessibleConstructors && (hasParameters || hasSetters);
   }
 
+  @RequiredWriteAction
   public static void addImportForItem(PsiFile file, int startOffset, LookupElement item) throws IncorrectOperationException {
     PsiDocumentManager.getInstance(file.getProject()).commitAllDocuments();
 
     Object o = item.getObject();
-    if (o instanceof PsiClass) {
-      PsiClass aClass = (PsiClass)o;
+    if (o instanceof PsiClass aClass) {
       if (aClass.getQualifiedName() == null) return;
       String lookupString = item.getLookupString();
       int length = lookupString.length();
@@ -458,10 +465,9 @@ public class GroovyCompletionUtil {
       int newOffset = addImportForClass(file, startOffset, startOffset + length, aClass);
       shortenReference(file, newOffset);
     }
-    else if (o instanceof PsiType) {
-      PsiType type = ((PsiType)o).getDeepComponentType();
-      if (type instanceof PsiClassType) {
-        PsiClass refClass = ((PsiClassType)type).resolve();
+    else if (o instanceof PsiType type) {
+      if (type.getDeepComponentType() instanceof PsiClassType classType) {
+        PsiClass refClass = classType.resolve();
         if (refClass != null) {
           int length = refClass.getName().length();
           addImportForClass(file, startOffset, startOffset + length, refClass);
@@ -470,6 +476,7 @@ public class GroovyCompletionUtil {
     }
   }
 
+  @RequiredWriteAction
   public static int addImportForClass(PsiFile file, int startOffset, int endOffset, PsiClass aClass) throws IncorrectOperationException
   {
 //    LOG.assertTrue(CommandProcessor.getInstance().getCurrentCommand() != null);
@@ -484,9 +491,8 @@ public class GroovyCompletionUtil {
 
     PsiReference reference = file.findReferenceAt(endOffset - 1);
     if (reference != null) {
-      PsiElement resolved = reference.resolve();
-      if (resolved instanceof PsiClass) {
-        if (((PsiClass)resolved).getQualifiedName() == null || manager.areElementsEquivalent(aClass, resolved)) {
+      if (reference.resolve() instanceof PsiClass resolvedClass) {
+        if (resolvedClass.getQualifiedName() == null || manager.areElementsEquivalent(aClass, resolvedClass)) {
           return newStartOffset;
         }
       }
@@ -515,6 +521,7 @@ public class GroovyCompletionUtil {
   }
 
   //need to shorten references in type argument list
+  @RequiredReadAction
   public static void shortenReference(PsiFile file, int offset) throws IncorrectOperationException {
     Project project = file.getProject();
     PsiDocumentManager manager = PsiDocumentManager.getInstance(project);
@@ -530,7 +537,7 @@ public class GroovyCompletionUtil {
   public static int addRParenth(Editor editor, int oldTail, boolean space_within_cast_parentheses) {
     int offset = -1;
 
-    HighlighterIterator iterator = ((EditorEx)editor).getHighlighter().createIterator(oldTail);
+    HighlighterIterator iterator = editor.getHighlighter().createIterator(oldTail);
     while (!iterator.atEnd()) {
       IElementType tokenType = (IElementType)iterator.getTokenType();
       if (TokenSets.WHITE_SPACES_OR_COMMENTS.contains(tokenType)) {
@@ -571,21 +578,23 @@ public class GroovyCompletionUtil {
   }
 
   /*
-  we are here:  foo(List<? <caret> ...
+   * we are here:  foo(List<? <caret> ...
    */
+  @RequiredReadAction
   public static boolean isWildcardCompletion(PsiElement position) {
     PsiElement prev = PsiUtil.getPreviousNonWhitespaceToken(position);
     if (prev instanceof PsiErrorElement) prev = PsiUtil.getPreviousNonWhitespaceToken(prev);
 
     if (prev == null || prev.getNode().getElementType() != GroovyTokenTypes.mQUESTION) return false;
 
-    PsiElement pprev = PsiUtil.getPreviousNonWhitespaceToken(prev);
-    if (pprev == null) return false;
+    PsiElement pPrev = PsiUtil.getPreviousNonWhitespaceToken(prev);
+    if (pPrev == null) return false;
 
-    IElementType t = pprev.getNode().getElementType();
+    IElementType t = pPrev.getNode().getElementType();
     return t == GroovyTokenTypes.mLT || t == GroovyTokenTypes.mCOMMA;
   }
 
+  @RequiredReadAction
   static boolean isNewStatementInScript(PsiElement context) {
     PsiElement leaf = getLeafByOffset(context.getTextRange().getStartOffset() - 1, context);
     if (leaf != null && isNewStatement(context, false)) {
@@ -598,44 +607,39 @@ public class GroovyCompletionUtil {
   }
 
   public static boolean isReferenceElementInNewExpr(PsiElement context) {
-    if (context.getParent() instanceof GrCodeReferenceElement) {
-      PsiElement pparent = context.getParent().getParent();
-      if (pparent instanceof GrNewExpression) return true;
-    }
-
-    return false;
+    return context.getParent() instanceof GrCodeReferenceElement codeRef && codeRef.getParent() instanceof GrNewExpression;
   }
 
   static boolean isCodeReferenceElementApplicableToModifierCompletion(PsiElement context) {
-    return context.getParent() instanceof GrCodeReferenceElement &&
-           !(context.getParent().getParent() instanceof GrImportStatement) &&
-           !(context.getParent().getParent() instanceof GrPackageDefinition) &&
-           !(context.getParent().getParent() instanceof GrNewExpression);
+    return context.getParent() instanceof GrCodeReferenceElement codeRef
+      && !(codeRef.getParent() instanceof GrImportStatement)
+      && !(codeRef.getParent() instanceof GrPackageDefinition)
+      && !(codeRef.getParent() instanceof GrNewExpression);
   }
 
   static boolean isTypelessParameter(PsiElement context) {
-    return (context.getParent() instanceof GrParameter && ((GrParameter)context.getParent()).getTypeElementGroovy() == null);
+    return (context.getParent() instanceof GrParameter param && param.getTypeElementGroovy() == null);
   }
 
   public static boolean isTupleVarNameWithoutTypeDeclared(PsiElement position) {
-    PsiElement parent = position.getParent();
-    PsiElement pparent = parent.getParent();
-    return parent instanceof GrVariable &&
-           ((GrVariable)parent).getNameIdentifierGroovy() == position &&
-           ((GrVariable)parent).getTypeElementGroovy() == null &&
-           pparent instanceof GrVariableDeclaration &&
-           ((GrVariableDeclaration)pparent).isTuple();
+    return position.getParent() instanceof GrVariable variable
+      && variable.getNameIdentifierGroovy() == position
+      && variable.getTypeElementGroovy() == null
+      && variable.getParent() instanceof GrVariableDeclaration varDecl
+      && varDecl.isTuple();
   }
 
+  @RequiredReadAction
   public static void processVariants(GrReferenceElement referenceElement, PrefixMatcher matcher, CompletionParameters parameters, Consumer<LookupElement> consumer) {
-    if (referenceElement instanceof GrCodeReferenceElementImpl) {
-      CompleteCodeReferenceElement.processVariants((GrCodeReferenceElementImpl)referenceElement, consumer, matcher);
+    if (referenceElement instanceof GrCodeReferenceElementImpl refElem) {
+      CompleteCodeReferenceElement.processVariants(refElem, consumer, matcher);
     }
-    else if (referenceElement instanceof GrReferenceExpressionImpl) {
-      CompleteReferenceExpression.processVariants(matcher, consumer, (GrReferenceExpressionImpl)referenceElement, parameters);
+    else if (referenceElement instanceof GrReferenceExpressionImpl refExpr) {
+      CompleteReferenceExpression.processVariants(matcher, consumer, refExpr, parameters);
     }
   }
 
+  @RequiredReadAction
   public static boolean isInPossibleClosureParameter(PsiElement position) { //Closure cl={String x, <caret>...
     if (position == null) return false;
 
@@ -658,14 +662,14 @@ public class GroovyCompletionUtil {
             return hasCommas;
           }
 
-          boolean isComma = sibling instanceof LeafPsiElement && GroovyTokenTypes.mCOMMA == ((LeafPsiElement)sibling).getElementType();
+          boolean isComma = sibling instanceof LeafPsiElement leafElem && GroovyTokenTypes.mCOMMA == leafElem.getElementType();
           hasCommas |= isComma;
 
           if (isComma ||
               sibling instanceof PsiWhiteSpace ||
               sibling instanceof PsiErrorElement ||
               sibling instanceof GrVariableDeclaration ||
-              sibling instanceof GrReferenceExpression && !((GrReferenceExpression)sibling).isQualified()
+              sibling instanceof GrReferenceExpression ref && !ref.isQualified()
             ) {
             sibling = sibling.getPrevSibling();
           }

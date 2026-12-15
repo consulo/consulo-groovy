@@ -19,6 +19,7 @@ import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.PsiSubstitutor;
 import com.intellij.java.language.psi.util.PsiFormatUtil;
 import com.intellij.java.language.psi.util.PsiFormatUtilBase;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ui.wm.IdeFocusManager;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorColors;
@@ -41,7 +42,7 @@ import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.event.JBPopupAdapter;
 import consulo.ui.ex.popup.event.LightweightWindowEvent;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.PairFunction;
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.annotations.NonNls;
 import org.jetbrains.plugins.groovy.JetgroovyIcons;
@@ -50,22 +51,17 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrParameterListOwner
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.blocks.GrClosableBlock;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrAssignmentExpression;
-import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrReferenceExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
 
-import jakarta.annotation.Nonnull;
-
 import javax.swing.*;
-import javax.swing.event.ListSelectionEvent;
-import javax.swing.event.ListSelectionListener;
 import java.awt.*;
-import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiFunction;
 
 /**
  * @author Max Medvedev
@@ -86,18 +82,20 @@ public class MethodOrClosureScopeChooser {
    * @param callback is invoked if any scope was chosen. The first arg is this scope and the second arg is a psielement to search for (super method of chosen method or
    *                 variable if the scope is a closure)
    */
+  @RequiredReadAction
   public static JBPopup create(List<? extends GrParameterListOwner> scopes,
                                final Editor editor,
                                final JBPopupOwner popupRef,
-                               final PairFunction<GrParameterListOwner, PsiElement, Object> callback) {
+                               final BiFunction<GrParameterListOwner, PsiElement, Object> callback) {
     JPanel panel = new JPanel(new BorderLayout());
     final JCheckBox superMethod = new JCheckBox(USE_SUPER_METHOD_OF, true);
     superMethod.setMnemonic('U');
     panel.add(superMethod, BorderLayout.SOUTH);
-    final JBList list = new JBList(scopes.toArray());
+    final JBList<? extends GrParameterListOwner> list = new JBList<>(scopes.toArray(GrParameterListOwner[]::new));
     list.setVisibleRowCount(5);
     list.setCellRenderer(new DefaultListCellRenderer() {
       @Override
+      @RequiredReadAction
       public Component getListCellRendererComponent(JList list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
         super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
 
@@ -122,16 +120,14 @@ public class MethodOrClosureScopeChooser {
     });
     list.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     list.setSelectedIndex(0);
-    final List<RangeHighlighter> highlighters = new ArrayList<RangeHighlighter>();
-    final TextAttributes attributes =
+    final List<RangeHighlighter> highlighters = new ArrayList<>();
+    TextAttributes attributes =
       EditorColorsManager.getInstance().getGlobalScheme().getAttributes(EditorColors.SEARCH_RESULT_ATTRIBUTES);
-    list.addListSelectionListener(new ListSelectionListener() {
-      public void valueChanged(ListSelectionEvent e) {
-        GrParameterListOwner selectedMethod = (GrParameterListOwner)list.getSelectedValue();
-        if (selectedMethod == null) return;
-        dropHighlighters(highlighters);
-        updateView(selectedMethod, editor, attributes, highlighters, superMethod);
-      }
+    list.addListSelectionListener(e -> {
+      GrParameterListOwner selectedMethod = list.getSelectedValue();
+      if (selectedMethod == null) return;
+      dropHighlighters(highlighters);
+      updateView(selectedMethod, editor, attributes, highlighters, superMethod);
     });
     updateView(scopes.get(0), editor, attributes, highlighters, superMethod);
     JScrollPane scrollPane = ScrollPaneFactory.createScrollPane(list);
@@ -139,30 +135,21 @@ public class MethodOrClosureScopeChooser {
     panel.add(scrollPane, BorderLayout.CENTER);
 
     List<Pair<ActionListener, KeyStroke>> keyboardActions = Collections.singletonList(
-      Pair.<ActionListener, KeyStroke>create(new ActionListener() {
-        @Override
-        public void actionPerformed(ActionEvent e) {
-          final GrParameterListOwner ToSearchIn = (GrParameterListOwner)list.getSelectedValue();
-          JBPopup popup = popupRef.get();
-          if (popup != null && popup.isVisible()) {
-            popup.cancel();
-          }
-
-
-          final PsiElement toSearchFor;
-          if (ToSearchIn instanceof GrMethod) {
-            GrMethod method = (GrMethod)ToSearchIn;
-            toSearchFor = superMethod.isEnabled() && superMethod.isSelected() ? method.findDeepestSuperMethod() : method;
-          }
-          else {
-            toSearchFor = superMethod.isEnabled() && superMethod.isSelected() ? ToSearchIn.getParent() : null;
-          }
-          IdeFocusManager.findInstance().doWhenFocusSettlesDown(new Runnable() {
-            public void run() {
-              callback.fun(ToSearchIn, toSearchFor);
-            }
-          });
+      Pair.<ActionListener, KeyStroke>create(e -> {
+        final GrParameterListOwner ToSearchIn = list.getSelectedValue();
+        JBPopup popup = popupRef.get();
+        if (popup != null && popup.isVisible()) {
+          popup.cancel();
         }
+
+        PsiElement toSearchFor;
+        if (ToSearchIn instanceof GrMethod method) {
+          toSearchFor = superMethod.isEnabled() && superMethod.isSelected() ? method.findDeepestSuperMethod() : method;
+        }
+        else {
+          toSearchFor = superMethod.isEnabled() && superMethod.isSelected() ? ToSearchIn.getParent() : null;
+        }
+        IdeFocusManager.findInstance().doWhenFocusSettlesDown(() -> callback.apply(ToSearchIn, toSearchFor));
       }, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0)));
 
 
@@ -179,7 +166,7 @@ public class MethodOrClosureScopeChooser {
       }).createPopup();
   }
 
-
+  @RequiredReadAction
   public static void updateView(GrParameterListOwner selectedMethod,
                                 Editor editor,
                                 TextAttributes attributes,
@@ -191,9 +178,9 @@ public class MethodOrClosureScopeChooser {
       markupModel.addRangeHighlighter(textRange.getStartOffset(), textRange.getEndOffset(), HighlighterLayer.SELECTION - 1, attributes,
                                       HighlighterTargetArea.EXACT_RANGE);
     highlighters.add(rangeHighlighter);
-    if (selectedMethod instanceof GrMethod) {
+    if (selectedMethod instanceof GrMethod method) {
       superMethod.setText(USE_SUPER_METHOD_OF);
-      superMethod.setEnabled(((GrMethod)selectedMethod).findDeepestSuperMethod() != null);
+      superMethod.setEnabled(method.findDeepestSuperMethod() != null);
     }
     else {
       superMethod.setText(CHANGE_USAGES_OF);
@@ -202,19 +189,16 @@ public class MethodOrClosureScopeChooser {
   }
 
   @Nullable
+  @RequiredReadAction
   public static GrVariable findVariableToUse(@Nonnull GrParameterListOwner owner) {
     PsiElement parent = owner.getParent();
-    if (parent instanceof GrVariable) return (GrVariable)parent;
-    if (parent instanceof GrAssignmentExpression &&
-      ((GrAssignmentExpression)parent).getRValue() == owner &&
-      ((GrAssignmentExpression)parent).getOperationToken() == GroovyTokenTypes.mASSIGN) {
-      GrExpression lValue = ((GrAssignmentExpression)parent).getLValue();
-      if (lValue instanceof GrReferenceExpression) {
-        PsiElement resolved = ((GrReferenceExpression)lValue).resolve();
-        if (resolved instanceof GrVariable) {
-          return (GrVariable)resolved;
-        }
-      }
+    if (parent instanceof GrVariable variable) return variable;
+    if (parent instanceof GrAssignmentExpression assignment
+      && assignment.getRValue() == owner
+      && assignment.getOperationToken() == GroovyTokenTypes.mASSIGN
+      && assignment.getLValue() instanceof GrReferenceExpression lRef
+      && lRef.resolve() instanceof GrVariable variable) {
+      return variable;
     }
     return null;
   }

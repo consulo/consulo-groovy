@@ -17,6 +17,7 @@ package org.jetbrains.plugins.groovy.impl.refactoring.introduce;
 
 import com.intellij.java.language.impl.codeInsight.PsiClassListCellRenderer;
 import com.intellij.java.language.psi.PsiClass;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorPopupHelper;
 import consulo.language.editor.ui.PopupNavigationUtil;
@@ -32,15 +33,18 @@ import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jetbrains.plugins.groovy.refactoring.introduce.StringPartInfo;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Created by Max Medvedev on 8/29/13
+ * @author Max Medvedev
+ * @since 2013-08-29
  */
 public abstract class GrIntroduceFieldHandlerBase<Settings extends GrIntroduceSettings> extends GrIntroduceHandlerBase<Settings, PsiClass> {
   @Nonnull
   @Override
+  @RequiredReadAction
   protected PsiClass[] findPossibleScopes(GrExpression expression,
                                           GrVariable variable,
                                           StringPartInfo partInfo,
@@ -51,7 +55,8 @@ public abstract class GrIntroduceFieldHandlerBase<Settings extends GrIntroduceSe
       return new PsiClass[]{aClass};
     }
     else {
-      List<PsiClass> result = ContainerUtil.newArrayList(aClass);
+      List<PsiClass> result = new ArrayList<>();
+      result.add(aClass);
       while (aClass != null) {
         aClass = PsiTreeUtil.getParentOfType(aClass, PsiClass.class);
         ContainerUtil.addIfNotNull(result, aClass);
@@ -61,13 +66,10 @@ public abstract class GrIntroduceFieldHandlerBase<Settings extends GrIntroduceSe
   }
 
   @Override
-  protected void showScopeChooser(PsiClass[] scopes, final Consumer<PsiClass> callback, Editor editor) {
-    PsiElementProcessor<PsiClass> processor = new PsiElementProcessor<PsiClass>() {
-      @Override
-      public boolean execute(@Nonnull PsiClass element) {
-        callback.accept(element);
-        return false;
-      }
+  protected void showScopeChooser(PsiClass[] scopes, Consumer<PsiClass> callback, Editor editor) {
+    PsiElementProcessor<PsiClass> processor = element -> {
+      callback.accept(element);
+      return false;
     };
 
     JBPopup popup =

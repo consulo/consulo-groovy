@@ -17,17 +17,16 @@ package org.jetbrains.plugins.groovy.lang.psi.dataFlow.types;
 
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.util.PsiUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.CachedValueProvider;
-import consulo.application.util.function.Computable;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiModificationTracker;
 import consulo.language.psi.PsiRecursiveElementWalkingVisitor;
 import consulo.language.psi.util.LanguageCachedValueUtil;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.logging.Logger;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.lang.Pair;
-import java.util.function.Predicate;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.codeInspection.utils.ControlFlowUtils;
 import org.jetbrains.plugins.groovy.lang.lexer.TokenSets;
@@ -50,8 +49,8 @@ import org.jetbrains.plugins.groovy.lang.psi.dataFlow.reachingDefs.ReachingDefin
 import org.jetbrains.plugins.groovy.lang.psi.impl.GrTupleType;
 import org.jetbrains.plugins.groovy.lang.psi.impl.InferenceContext;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.TypesUtil;
+import org.jspecify.annotations.Nullable;
 
-import jakarta.annotation.Nullable;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -62,7 +61,7 @@ import java.util.function.Supplier;
 @SuppressWarnings("UtilityClassWithoutPrivateConstructor")
 public class TypeInferenceHelper {
   private static final Logger LOG = Logger.getInstance(TypeInferenceHelper.class);
-  private static final ThreadLocal<InferenceContext> ourInferenceContext = new ThreadLocal<InferenceContext>();
+  private static final ThreadLocal<InferenceContext> ourInferenceContext = new ThreadLocal<>();
 
   private static <T> T doInference(@Nonnull Map<String, PsiType> bindings, @Nonnull Supplier<T> computation) {
     InferenceContext old = ourInferenceContext.get();
@@ -80,8 +79,8 @@ public class TypeInferenceHelper {
     return context != null ? context : InferenceContext.TOP_CONTEXT;
   }
 
-  @Nullable
-  public static PsiType getInferredType(@Nonnull GrReferenceExpression refExpr) {
+  @RequiredReadAction
+  public static @Nullable PsiType getInferredType(@Nonnull GrReferenceExpression refExpr) {
     GrControlFlowOwner scope = ControlFlowUtils.findControlFlowOwner(refExpr);
     if (scope == null) {
       return null;
@@ -92,8 +91,7 @@ public class TypeInferenceHelper {
       return null;
     }
 
-    ReadWriteVariableInstruction rwInstruction = ControlFlowUtils.findRWInstruction(refExpr,
-                                                                                          scope.getControlFlow());
+    ReadWriteVariableInstruction rwInstruction = ControlFlowUtils.findRWInstruction(refExpr, scope.getControlFlow());
     if (rwInstruction == null) {
       return null;
     }
@@ -101,8 +99,8 @@ public class TypeInferenceHelper {
     return getInferenceCache(scope).getInferredType(referenceName, rwInstruction);
   }
 
-  @Nullable
-  public static PsiType getInferredType(@Nonnull PsiElement place, @Nonnull String variableName) {
+  @RequiredReadAction
+  public static @Nullable PsiType getInferredType(@Nonnull PsiElement place, @Nonnull String variableName) {
     GrControlFlowOwner scope = ControlFlowUtils.findControlFlowOwner(place);
     if (scope == null) {
       return null;
@@ -118,9 +116,8 @@ public class TypeInferenceHelper {
   @Nonnull
   private static InferenceCache getInferenceCache(@Nonnull final GrControlFlowOwner scope) {
     return LanguageCachedValueUtil.getCachedValue(scope, new CachedValueProvider<InferenceCache>() {
-      @Nullable
       @Override
-      public Result<InferenceCache> compute() {
+      public @Nullable Result<InferenceCache> compute() {
         return Result.create(new InferenceCache(scope), PsiModificationTracker.MODIFICATION_COUNT);
       }
     });
@@ -130,8 +127,8 @@ public class TypeInferenceHelper {
     return getDefUseMaps(scope) == null;
   }
 
-  @Nullable
-  private static DFAType getInferredType(@Nonnull String varName,
+  @RequiredReadAction
+  private static @Nullable DFAType getInferredType(@Nonnull String varName,
                                          @Nonnull Instruction instruction,
                                          @Nonnull Instruction[] flow,
                                          @Nonnull GrControlFlowOwner scope,
@@ -163,9 +160,7 @@ public class TypeInferenceHelper {
     return result;
   }
 
-  @Nullable
-  private static Pair<ReachingDefinitionsDfaInstance, List<DefinitionMap>> getDefUseMaps(@Nonnull final
-                                                                                         GrControlFlowOwner scope) {
+  private static @Nullable Pair<ReachingDefinitionsDfaInstance, List<DefinitionMap>> getDefUseMaps(@Nonnull GrControlFlowOwner scope) {
     return LanguageCachedValueUtil.getCachedValue(scope, new CachedValueProvider<Pair<ReachingDefinitionsDfaInstance,
       List<DefinitionMap>>>() {
       @Override
@@ -196,36 +191,34 @@ public class TypeInferenceHelper {
           }
         };
         ReachingDefinitionsSemilattice lattice = new ReachingDefinitionsSemilattice();
-        DFAEngine<DefinitionMap> engine = new DFAEngine<DefinitionMap>(flow, dfaInstance, lattice);
+        DFAEngine<DefinitionMap> engine = new DFAEngine<>(flow, dfaInstance, lattice);
         List<DefinitionMap> dfaResult = engine.performDFAWithTimeout();
-        Pair<ReachingDefinitionsDfaInstance, List<DefinitionMap>> result = dfaResult == null ? null : Pair
-          .create(dfaInstance, dfaResult);
+        Pair<ReachingDefinitionsDfaInstance, List<DefinitionMap>> result =
+          dfaResult == null ? null : Pair.create(dfaInstance, dfaResult);
         return Result.create(result, PsiModificationTracker.MODIFICATION_COUNT);
       }
     });
   }
 
-  @Nullable
-  private static DFAType getDefinitionType(Instruction instruction,
+  @RequiredReadAction
+  private static @Nullable DFAType getDefinitionType(Instruction instruction,
                                            Instruction[] flow,
                                            GrControlFlowOwner scope,
                                            Set<MixinTypeInstruction> trace) {
-    if (instruction instanceof ReadWriteVariableInstruction && ((ReadWriteVariableInstruction)instruction)
-      .isWrite()) {
+    if (instruction instanceof ReadWriteVariableInstruction rwVarInsn && rwVarInsn.isWrite()) {
       PsiElement element = instruction.getElement();
       if (element != null) {
-        return DFAType.create(TypesUtil.boxPrimitiveType(getInitializerType(element), scope.getManager(),
-                                                         scope.getResolveScope()));
+        return DFAType.create(TypesUtil.boxPrimitiveType(getInitializerType(element), scope.getManager(), scope.getResolveScope()));
       }
     }
-    if (instruction instanceof MixinTypeInstruction) {
-      return mixinType((MixinTypeInstruction)instruction, flow, scope, trace);
+    if (instruction instanceof MixinTypeInstruction mixinTypeInsn) {
+      return mixinType(mixinTypeInsn, flow, scope, trace);
     }
     return null;
   }
 
-  @Nullable
-  private static DFAType mixinType(MixinTypeInstruction instruction,
+  @RequiredReadAction
+  private static @Nullable DFAType mixinType(MixinTypeInstruction instruction,
                                    Instruction[] flow,
                                    GrControlFlowOwner scope,
                                    Set<MixinTypeInstruction> trace) {
@@ -255,42 +248,39 @@ public class TypeInferenceHelper {
     return original;
   }
 
-
-  @Nullable
-  public static PsiType getInitializerType(PsiElement element) {
-    if (element instanceof GrReferenceExpression && ((GrReferenceExpression)element).getQualifierExpression() ==
-      null) {
+  @RequiredReadAction
+  public static @Nullable PsiType getInitializerType(PsiElement element) {
+    if (element instanceof GrReferenceExpression refExpr && refExpr.getQualifierExpression() == null) {
       return getInitializerTypeFor(element);
     }
 
-    if (element instanceof GrVariable) {
-      return ((GrVariable)element).getTypeGroovy();
+    if (element instanceof GrVariable variable) {
+      return variable.getTypeGroovy();
     }
 
     return null;
   }
 
-  @Nullable
-  public static PsiType getInitializerTypeFor(PsiElement element) {
+  @RequiredReadAction
+  public static @Nullable PsiType getInitializerTypeFor(PsiElement element) {
     PsiElement parent = element.getParent();
-    if (parent instanceof GrAssignmentExpression) {
+    if (parent instanceof GrAssignmentExpression assignment) {
       if (element instanceof GrIndexProperty) {
-        GrExpression rvalue = ((GrAssignmentExpression)parent).getRValue();
+        GrExpression rvalue = assignment.getRValue();
         return rvalue != null ? rvalue.getType() : null; //don't try to infer assignment type in case of index
         // property because of infinite recursion (example: a[2]+=4)
       }
-      return ((GrAssignmentExpression)parent).getType();
+      return assignment.getType();
     }
 
-    if (parent instanceof GrTupleExpression) {
-      GrTupleExpression list = (GrTupleExpression)parent;
-      if (list.getParent() instanceof GrAssignmentExpression) { // multiple assignment
-        GrExpression rValue = ((GrAssignmentExpression)list.getParent()).getRValue();
+    if (parent instanceof GrTupleExpression list) {
+      if (list.getParent() instanceof GrAssignmentExpression assignment) { // multiple assignment
+        GrExpression rValue = assignment.getRValue();
         int idx = list.indexOf(element);
         if (idx >= 0 && rValue != null) {
           PsiType rType = rValue.getType();
-          if (rType instanceof GrTupleType) {
-            PsiType[] componentTypes = ((GrTupleType)rType).getComponentTypes();
+          if (rType instanceof GrTupleType rTupleType) {
+            PsiType[] componentTypes = rTupleType.getComponentTypes();
             if (idx < componentTypes.length) {
               return componentTypes[idx];
             }
@@ -300,32 +290,26 @@ public class TypeInferenceHelper {
         }
       }
     }
-    if (parent instanceof GrUnaryExpression && TokenSets.POSTFIX_UNARY_OP_SET.contains(((GrUnaryExpression)parent)
-                                                                                         .getOperationTokenType())) {
-      return ((GrUnaryExpression)parent).getType();
+    if (parent instanceof GrUnaryExpression unaryExpr && TokenSets.POSTFIX_UNARY_OP_SET.contains(unaryExpr.getOperationTokenType())) {
+      return unaryExpr.getType();
     }
 
     return null;
   }
 
-  @Nullable
-  public static GrExpression getInitializerFor(GrExpression lValue) {
+  public static @Nullable GrExpression getInitializerFor(GrExpression lValue) {
     PsiElement parent = lValue.getParent();
-    if (parent instanceof GrAssignmentExpression) {
-      return ((GrAssignmentExpression)parent).getRValue();
+    if (parent instanceof GrAssignmentExpression assignment) {
+      return assignment.getRValue();
     }
-    if (parent instanceof GrTupleExpression) {
-      int i = ((GrTupleExpression)parent).indexOf(lValue);
-      PsiElement pparent = parent.getParent();
-      org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil.LOG.assertTrue(pparent instanceof
-                                                                          GrAssignmentExpression);
-
-      GrExpression rValue = ((GrAssignmentExpression)pparent).getRValue();
-      if (rValue instanceof GrListOrMap && !((GrListOrMap)rValue).isMap()) {
-        GrExpression[] initializers = ((GrListOrMap)rValue).getInitializers();
-        if (initializers.length < i) {
-          return initializers[i];
-        }
+    if (parent instanceof GrTupleExpression tupleExpr
+      && tupleExpr.getParent() instanceof GrAssignmentExpression assignment
+      && assignment.getRValue() instanceof GrListOrMap listOrMap
+      && !listOrMap.isMap()) {
+      GrExpression[] initializers = listOrMap.getInitializers();
+      int i = tupleExpr.indexOf(lValue);
+      if (0 <= i && i < initializers.length) {
+        return initializers[i];
       }
     }
 
@@ -349,48 +333,46 @@ public class TypeInferenceHelper {
     }
 
     @Override
+    @RequiredReadAction
     public void fun(TypeDfaState state, Instruction instruction) {
-      if (instruction instanceof ReadWriteVariableInstruction) {
-        handleVariableWrite(state, (ReadWriteVariableInstruction)instruction);
+      if (instruction instanceof ReadWriteVariableInstruction rwVarInsn) {
+        handleVariableWrite(state, rwVarInsn);
       }
-      else if (instruction instanceof MixinTypeInstruction) {
-        handleMixin(state, (MixinTypeInstruction)instruction);
+      else if (instruction instanceof MixinTypeInstruction mixinTypeInsn) {
+        handleMixin(state, mixinTypeInsn);
       }
     }
 
-    private void handleMixin(@Nonnull final TypeDfaState state, @Nonnull final MixinTypeInstruction instruction) {
-      final String varName = instruction.getVariableName();
+    private void handleMixin(@Nonnull TypeDfaState state, @Nonnull MixinTypeInstruction instruction) {
+      String varName = instruction.getVariableName();
       if (varName == null) {
         return;
       }
 
-      updateVariableType(state, instruction, varName, new Supplier<DFAType>() {
-        @Override
-        public DFAType get() {
-          ReadWriteVariableInstruction originalInstr = instruction.getInstructionToMixin(myFlow);
-          assert originalInstr != null && !originalInstr.isWrite();
+      updateVariableType(state, instruction, varName, () -> {
+        ReadWriteVariableInstruction originalInstr = instruction.getInstructionToMixin(myFlow);
+        assert originalInstr != null && !originalInstr.isWrite();
 
-          DFAType original = state.getVariableType(varName);
-          if (original == null) {
-            original = DFAType.create(null);
-          }
-          original = original.negate(originalInstr);
-          original.addMixin(instruction.inferMixinType(), instruction.getConditionInstruction());
-          return original;
+        DFAType original = state.getVariableType(varName);
+        if (original == null) {
+          original = DFAType.create(null);
         }
+        original = original.negate(originalInstr);
+        original.addMixin(instruction.inferMixinType(), instruction.getConditionInstruction());
+        return original;
       });
     }
 
+    @RequiredReadAction
     private void handleVariableWrite(TypeDfaState state, ReadWriteVariableInstruction instruction) {
-      final PsiElement element = instruction.getElement();
+      PsiElement element = instruction.getElement();
       if (element != null && instruction.isWrite()) {
-        updateVariableType(state, instruction, instruction.getVariableName(), new Computable<DFAType>() {
-          @Override
-          public DFAType compute() {
-            return DFAType.create(TypesUtil.boxPrimitiveType(getInitializerType(element),
-                                                             myScope.getManager(), myScope.getResolveScope()));
-          }
-        });
+        updateVariableType(
+          state,
+          instruction,
+          instruction.getVariableName(),
+          () -> DFAType.create(TypesUtil.boxPrimitiveType(getInitializerType(element), myScope.getManager(), myScope.getResolveScope()))
+        );
       }
     }
 
@@ -427,21 +409,20 @@ public class TypeInferenceHelper {
     final GrControlFlowOwner scope;
     final Instruction[] flow;
     final AtomicReference<List<TypeDfaState>> varTypes;
-    final Set<Instruction> tooComplex = ContainerUtil.newConcurrentSet();
+    final Set<Instruction> tooComplex = Sets.newConcurrentHashSet();
 
     InferenceCache(GrControlFlowOwner scope) {
       this.scope = scope;
       this.flow = scope.getControlFlow();
-      List<TypeDfaState> noTypes = new ArrayList<TypeDfaState>();
+      List<TypeDfaState> noTypes = new ArrayList<>();
       //noinspection ForLoopReplaceableByForEach
       for (int i = 0; i < flow.length; i++) {
         noTypes.add(new TypeDfaState());
       }
-      varTypes = new AtomicReference<List<TypeDfaState>>(noTypes);
+      varTypes = new AtomicReference<>(noTypes);
     }
 
-    @Nullable
-    private PsiType getInferredType(@Nonnull String variableName, @Nonnull Instruction instruction) {
+    private @Nullable PsiType getInferredType(@Nonnull String variableName, @Nonnull Instruction instruction) {
       if (tooComplex.contains(instruction)) {
         return null;
       }
@@ -467,17 +448,15 @@ public class TypeInferenceHelper {
       return dfaType == null ? null : dfaType.getResultType();
     }
 
-    @Nullable
-    private List<TypeDfaState> performTypeDfa(@Nonnull GrControlFlowOwner owner,
+    private @Nullable List<TypeDfaState> performTypeDfa(@Nonnull GrControlFlowOwner owner,
                                               @Nonnull Instruction[] flow,
                                               @Nonnull Set<Instruction> interesting) {
       TypeDfaInstance dfaInstance = new TypeDfaInstance(owner, flow, interesting, this);
       TypesSemilattice semilattice = new TypesSemilattice(owner.getManager());
-      return new DFAEngine<TypeDfaState>(flow, dfaInstance, semilattice).performDFAWithTimeout();
+      return new DFAEngine<>(flow, dfaInstance, semilattice).performDFAWithTimeout();
     }
 
-    @Nullable
-    DFAType getCachedInferredType(@Nonnull String variableName, @Nonnull Instruction instruction) {
+    @Nullable DFAType getCachedInferredType(@Nonnull String variableName, @Nonnull Instruction instruction) {
       DFAType dfaType = varTypes.get().get(instruction.num()).getVariableType(variableName);
       return dfaType == null ? null : dfaType.negate(instruction);
     }
@@ -526,12 +505,12 @@ public class TypeInferenceHelper {
 
     @Nonnull
     private List<Pair<Instruction, String>> findAllInstructionsInside(@Nonnull PsiElement scope) {
-      final List<Pair<Instruction, String>> result = ContainerUtil.newArrayList();
+      final List<Pair<Instruction, String>> result = new ArrayList<>();
       scope.accept(new PsiRecursiveElementWalkingVisitor() {
         @Override
         public void visitElement(PsiElement element) {
-          if (element instanceof GrReferenceExpression && !((GrReferenceExpression)element).isQualified()) {
-            String varName = ((GrReferenceExpression)element).getReferenceName();
+          if (element instanceof GrReferenceExpression refExpr && !refExpr.isQualified()) {
+            String varName = refExpr.getReferenceName();
             if (varName != null) {
               for (Instruction dependency : ControlFlowUtils.findAllInstructions(element, flow)) {
                 result.add(Pair.create(dependency, varName));
@@ -544,15 +523,12 @@ public class TypeInferenceHelper {
       return result;
     }
 
-    @Nullable
-    private static PsiElement findDependencyScope(@Nullable PsiElement element) {
-      return PsiTreeUtil.findFirstParent(element, new Predicate<PsiElement>() {
-        @Override
-        public boolean test(PsiElement element) {
-          return org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil.isExpressionStatement(element) || !
-            (element.getParent() instanceof GrExpression);
-        }
-      });
+    private static @Nullable PsiElement findDependencyScope(@Nullable PsiElement element) {
+      return PsiTreeUtil.findFirstParent(
+        element,
+        thisElem -> org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil.isExpressionStatement(thisElem)
+          || !(thisElem.getParent() instanceof GrExpression)
+      );
     }
 
     private void cacheDfaResult(@Nonnull List<TypeDfaState> dfaResult) {
@@ -567,13 +543,11 @@ public class TypeInferenceHelper {
     @Nonnull
     private static List<TypeDfaState> addDfaResult(@Nonnull List<TypeDfaState> dfaResult,
                                                    @Nonnull List<TypeDfaState> oldTypes) {
-      List<TypeDfaState> newTypes = new ArrayList<TypeDfaState>(oldTypes);
+      List<TypeDfaState> newTypes = new ArrayList<>(oldTypes);
       for (int i = 0; i < dfaResult.size(); i++) {
         newTypes.set(i, newTypes.get(i).mergeWith(dfaResult.get(i)));
       }
       return newTypes;
     }
   }
-
 }
-

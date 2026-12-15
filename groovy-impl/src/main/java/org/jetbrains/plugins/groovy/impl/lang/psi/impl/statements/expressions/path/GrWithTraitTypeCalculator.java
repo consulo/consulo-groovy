@@ -18,7 +18,7 @@ package org.jetbrains.plugins.groovy.impl.lang.psi.impl.statements.expressions.p
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.util.PsiTypesUtil;
 import com.intellij.java.language.psi.util.PsiUtil;
-import consulo.util.collection.ContainerUtil;
+import consulo.annotation.access.RequiredReadAction;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
@@ -30,43 +30,53 @@ import org.jetbrains.plugins.groovy.lang.psi.typeEnhancers.GrCallExpressionTypeC
 import org.jetbrains.plugins.groovy.lang.psi.util.GrTraitUtil;
 import org.jetbrains.plugins.groovy.lang.psi.util.GroovyCommonClassNames;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Created by Max Medvedev on 21/05/14
+ * @author Max Medvedev
+ * @since 2014-05-21
  */
 public class GrWithTraitTypeCalculator extends GrCallExpressionTypeCalculator {
-  @Nullable
-  @Override
-  protected PsiType calculateReturnType(@Nonnull GrMethodCall callExpression, @Nonnull PsiMethod resolvedMethod) {
-    if (!"withTraits".equals(resolvedMethod.getName())) return null;
+    @Override
+    @RequiredReadAction
+    protected @Nullable PsiType calculateReturnType(@Nonnull GrMethodCall callExpression, @Nonnull PsiMethod resolvedMethod) {
+        if (!"withTraits".equals(resolvedMethod.getName())) {
+            return null;
+        }
 
-    if (resolvedMethod instanceof GrGdkMethod) {
-      resolvedMethod = ((GrGdkMethod)resolvedMethod).getStaticMethod();
+        if (resolvedMethod instanceof GrGdkMethod gdkMethod) {
+            resolvedMethod = gdkMethod.getStaticMethod();
+        }
+
+        if (!(callExpression.getInvokedExpression() instanceof GrReferenceExpression invokedRefExpr)) {
+            return null;
+        }
+        GrExpression originalObject = invokedRefExpr.getQualifierExpression();
+        if (originalObject == null) {
+            return null;
+        }
+
+        if (!(originalObject.getType() instanceof PsiClassType invokedClassType)) {
+            return null;
+        }
+
+        PsiClass containingClass = resolvedMethod.getContainingClass();
+        if (containingClass == null || !GroovyCommonClassNames.DEFAULT_GROOVY_METHODS.equals(containingClass.getQualifiedName())) {
+            return null;
+        }
+
+        List<PsiClassType> traits = new ArrayList<>();
+        GrExpression[] args = callExpression.getArgumentList().getExpressionArguments();
+        for (GrExpression arg : args) {
+            PsiType type = arg.getType();
+            PsiType classItem = PsiUtil.substituteTypeParameter(type, CommonClassNames.JAVA_LANG_CLASS, 0, false);
+            PsiClass psiClass = PsiTypesUtil.getPsiClass(classItem);
+            if (GrTraitUtil.isTrait(psiClass)) {
+                traits.add((PsiClassType) classItem);
+            }
+        }
+
+        return GrTraitType.createTraitClassType(callExpression, invokedClassType, traits, callExpression.getResolveScope());
     }
-
-    GrExpression invokedExpression = callExpression.getInvokedExpression();
-    if (!(invokedExpression instanceof GrReferenceExpression)) return null;
-    GrExpression originalObject = ((GrReferenceExpression)invokedExpression).getQualifierExpression();
-    if (originalObject == null) return null;
-
-    PsiType invokedType = originalObject.getType();
-    if (!(invokedType instanceof PsiClassType)) return null;
-
-    PsiClass containingClass = resolvedMethod.getContainingClass();
-    if (containingClass == null || !GroovyCommonClassNames.DEFAULT_GROOVY_METHODS.equals(containingClass.getQualifiedName())) return null;
-
-    List<PsiClassType> traits = ContainerUtil.newArrayList();
-    GrExpression[] args = callExpression.getArgumentList().getExpressionArguments();
-    for (GrExpression arg : args) {
-      PsiType type = arg.getType();
-      PsiType classItem = PsiUtil.substituteTypeParameter(type, CommonClassNames.JAVA_LANG_CLASS, 0, false);
-      PsiClass psiClass = PsiTypesUtil.getPsiClass(classItem);
-      if (GrTraitUtil.isTrait(psiClass)) {
-        traits.add((PsiClassType)classItem);
-      }
-    }
-
-    return GrTraitType.createTraitClassType(callExpression, (PsiClassType)invokedType, traits, callExpression.getResolveScope());
-  }
 }

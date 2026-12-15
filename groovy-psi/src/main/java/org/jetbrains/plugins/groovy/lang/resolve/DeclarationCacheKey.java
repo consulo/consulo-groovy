@@ -25,13 +25,12 @@ import consulo.language.psi.resolve.ResolveState;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.PairProcessor;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.blocks.GrClosableBlock;
 import org.jetbrains.plugins.groovy.lang.resolve.processors.ClassHint;
 import org.jetbrains.plugins.groovy.lang.resolve.processors.ResolverProcessorImpl;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -122,14 +121,12 @@ class DeclarationCacheKey {
   }
 
   private List<DeclarationHolder> collectDeclarations(PsiElement place) {
-    final ArrayList<DeclarationHolder> result = new ArrayList<DeclarationHolder>();
-    PsiTreeUtil.treeWalkUp(place, null, new PairProcessor<PsiElement, PsiElement>() {
-      @Override
-      public boolean process(PsiElement scope, PsiElement lastParent) {
-        result.add(collectScopeDeclarations(scope, lastParent));
-        if (nonCode && scope instanceof GrClosableBlock) return false; //closures tree walk up themselves if non code declarataions are acepted
-        return true;
-      }
+    List<DeclarationHolder> result = new ArrayList<>();
+    PsiTreeUtil.treeWalkUp(place, null, (scope, lastParent) -> {
+      result.add(collectScopeDeclarations(scope, lastParent));
+      //closures tree walk up themselves if non code declarations are accepted
+      if (nonCode && scope instanceof GrClosableBlock) return false;
+      return true;
     });
     return result;
   }

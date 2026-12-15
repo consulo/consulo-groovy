@@ -22,7 +22,7 @@ import com.intellij.java.language.psi.PsiSubstitutor;
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
-import consulo.application.ApplicationManager;
+import consulo.application.WriteAction;
 import consulo.codeEditor.CaretModel;
 import consulo.codeEditor.Editor;
 import consulo.component.extension.ExtensionPointName;
@@ -43,7 +43,7 @@ import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.project.Project;
-import consulo.util.collection.ContainerUtil;
+import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.template.expressions.ChooseTypeExpression;
 import org.jetbrains.plugins.groovy.impl.template.expressions.ParameterNameExpression;
@@ -55,6 +55,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.types.GrTypeElement;
 import org.jetbrains.plugins.groovy.lang.psi.expectedTypes.SupertypeConstraint;
 import org.jetbrains.plugins.groovy.lang.psi.expectedTypes.TypeConstraint;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -62,140 +63,154 @@ import java.util.List;
  */
 @ExtensionAPI(ComponentScope.APPLICATION)
 public abstract class ClosureCompleter {
-  private static final ExtensionPointName<ClosureCompleter> EP_NAME = ExtensionPointName.create(ClosureCompleter.class);
+    private static final ExtensionPointName<ClosureCompleter> EP_NAME = ExtensionPointName.create(ClosureCompleter.class);
 
-  @Nullable
-  protected abstract List<ClosureParameterInfo> getParameterInfos(InsertionContext context,
-                                                                  PsiMethod method,
-                                                                  PsiSubstitutor substitutor,
-                                                                  PsiElement place);
+    @Nullable
+    protected abstract List<ClosureParameterInfo> getParameterInfos(
+        InsertionContext context,
+        PsiMethod method,
+        PsiSubstitutor substitutor,
+        PsiElement place
+    );
 
-  public static boolean runClosureCompletion(InsertionContext context,
-                                             PsiMethod method,
-                                             PsiSubstitutor substitutor,
-                                             Document document,
-                                             int offset,
-                                             PsiElement parent) {
-    for (ClosureCompleter completer : EP_NAME.getExtensionList()) {
-      List<ClosureParameterInfo> parameterInfos = completer.getParameterInfos(context, method, substitutor, parent);
-      if (parameterInfos != null) {
-        runClosureTemplate(context, document, offset, substitutor, method, parameterInfos);
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  private static boolean runClosureTemplate(InsertionContext context,
-                                            Document document,
-                                            int offset,
-                                            PsiSubstitutor substitutor,
-                                            PsiMethod method,
-                                            List<ClosureParameterInfo> parameters) {
-    document.insertString(offset, "{\n}");
-    PsiDocumentManager.getInstance(context.getProject()).commitDocument(document);
-    GrClosableBlock closure =
-      PsiTreeUtil.findElementOfClassAtOffset(context.getFile(), offset + 1, GrClosableBlock.class, false);
-    if (closure == null) return false;
-
-    runTemplate(parameters, closure, substitutor, method, context.getProject(), context.getEditor());
-    return true;
-  }
-
-  public static void runTemplate(List<ClosureParameterInfo> parameters,
-                                 GrClosableBlock block,
-                                 PsiSubstitutor substitutor,
-                                 PsiMethod method, final Project project,
-                                 final Editor editor) {
-    if (method instanceof ClsMethodImpl) method = ((ClsMethodImpl)method).getSourceMirrorMethod();
-
-    assert block.getArrow() == null;
-    if (parameters.isEmpty()) return;
-
-    StringBuilder buffer = new StringBuilder();
-    buffer.append("{");
-
-    List<PsiType> paramTypes = ContainerUtil.newArrayList();
-    for (ClosureParameterInfo parameter : parameters) {
-      String type = parameter.getType();
-      String name = parameter.getName();
-      if (type != null) {
-        PsiType fromText = JavaPsiFacade.getElementFactory(project).createTypeFromText(type, method);
-        PsiType substituted = substitutor.substitute(fromText);
-        paramTypes.add(substituted);
-        buffer.append(substituted.getCanonicalText()).append(" ");
-      }
-      else {
-        buffer.append("def ");
-      }
-      buffer.append(name);
-      buffer.append(", ");
-    }
-    buffer.replace(buffer.length() - 2, buffer.length(), " ->}");
-
-    final Document document = editor.getDocument();
-    final PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(document);
-    assert file != null;
-
-    GrClosableBlock closure = GroovyPsiElementFactory.getInstance(project).createClosureFromText(buffer.toString());
-    GrClosableBlock templateClosure = (GrClosableBlock)block.replaceWithExpression(closure, false);
-
-    TemplateBuilder builder = TemplateBuilderFactory.getInstance().createTemplateBuilder(templateClosure);
-
-    int i = 0;
-    for (GrParameter p : templateClosure.getParameters()) {
-      GrTypeElement typeElement = p.getTypeElementGroovy();
-      PsiElement nameIdentifier = p.getNameIdentifierGroovy();
-
-      if (typeElement != null) {
-        TypeConstraint[] typeConstraints = {SupertypeConstraint.create(paramTypes.get(i++))};
-        ChooseTypeExpression expression =
-          new ChooseTypeExpression(typeConstraints, PsiManager.getInstance(project), nameIdentifier.getResolveScope());
-        builder.replaceElement(typeElement, expression);
-      }
-      else {
-        ChooseTypeExpression expression =
-          new ChooseTypeExpression(TypeConstraint.EMPTY_ARRAY, PsiManager.getInstance(project), nameIdentifier.getResolveScope());
-        builder.replaceElement(p.getModifierList(), expression);
-      }
-
-      builder.replaceElement(nameIdentifier, new ParameterNameExpression(nameIdentifier.getText()));
-    }
-
-    GrClosableBlock afterPostprocess = CodeInsightUtilCore.forcePsiPostprocessAndRestoreElement(templateClosure);
-    Template template = builder.buildTemplate();
-    TextRange range = afterPostprocess.getTextRange();
-    document.deleteString(range.getStartOffset(), range.getEndOffset());
-
-    TemplateEditingListener templateListener = new TemplateEditingAdapter() {
-      @Override
-      public void templateFinished(Template template, boolean brokenOff) {
-        ApplicationManager.getApplication().runWriteAction(new Runnable() {
-          @Override
-          public void run() {
-            PsiDocumentManager.getInstance(project).commitDocument(document);
-            CaretModel caretModel = editor.getCaretModel();
-            int offset = caretModel.getOffset();
-            GrClosableBlock block = PsiTreeUtil.findElementOfClassAtOffset(file, offset - 1, GrClosableBlock.class, false);
-            if (block != null) {
-              PsiElement arrow = block.getArrow();
-              if (arrow != null) {
-                caretModel.moveToOffset(arrow.getTextRange().getEndOffset());
-              }
-
-              // fix space before closure lbrace
-              TextRange range = block.getTextRange();
-              CodeStyleManager.getInstance(project)
-                              .reformatRange(block.getParent(), range.getStartOffset() - 1, range.getEndOffset(), true);
+    @RequiredUIAccess
+    public static boolean runClosureCompletion(
+        InsertionContext context,
+        PsiMethod method,
+        PsiSubstitutor substitutor,
+        Document document,
+        int offset,
+        PsiElement parent
+    ) {
+        for (ClosureCompleter completer : EP_NAME.getExtensionList()) {
+            List<ClosureParameterInfo> parameterInfos = completer.getParameterInfos(context, method, substitutor, parent);
+            if (parameterInfos != null) {
+                runClosureTemplate(context, document, offset, substitutor, method, parameterInfos);
+                return true;
             }
-          }
-        });
-      }
-    };
+        }
 
-    TemplateManager manager = TemplateManager.getInstance(project);
-    manager.startTemplate(editor, template, templateListener);
-  }
+        return false;
+    }
 
+    @RequiredUIAccess
+    private static boolean runClosureTemplate(
+        InsertionContext context,
+        Document document,
+        int offset,
+        PsiSubstitutor substitutor,
+        PsiMethod method,
+        List<ClosureParameterInfo> parameters
+    ) {
+        document.insertString(offset, "{\n}");
+        PsiDocumentManager.getInstance(context.getProject()).commitDocument(document);
+        GrClosableBlock closure =
+            PsiTreeUtil.findElementOfClassAtOffset(context.getFile(), offset + 1, GrClosableBlock.class, false);
+        if (closure == null) {
+            return false;
+        }
+
+        runTemplate(parameters, closure, substitutor, method, context.getProject(), context.getEditor());
+        return true;
+    }
+
+    @RequiredUIAccess
+    public static void runTemplate(
+        List<ClosureParameterInfo> parameters,
+        GrClosableBlock block,
+        PsiSubstitutor substitutor,
+        PsiMethod method, final Project project,
+        final Editor editor
+    ) {
+        if (method instanceof ClsMethodImpl clsMethod) {
+            method = clsMethod.getSourceMirrorMethod();
+        }
+
+        assert block.getArrow() == null;
+        if (parameters.isEmpty()) {
+            return;
+        }
+
+        StringBuilder buffer = new StringBuilder();
+        buffer.append("{");
+
+        List<PsiType> paramTypes = new ArrayList<>();
+        for (ClosureParameterInfo parameter : parameters) {
+            String type = parameter.getType();
+            String name = parameter.getName();
+            if (type != null) {
+                PsiType fromText = JavaPsiFacade.getElementFactory(project).createTypeFromText(type, method);
+                PsiType substituted = substitutor.substitute(fromText);
+                paramTypes.add(substituted);
+                buffer.append(substituted.getCanonicalText()).append(" ");
+            }
+            else {
+                buffer.append("def ");
+            }
+            buffer.append(name);
+            buffer.append(", ");
+        }
+        buffer.replace(buffer.length() - 2, buffer.length(), " ->}");
+
+        final Document document = editor.getDocument();
+        final PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(document);
+        assert file != null;
+
+        GrClosableBlock closure = GroovyPsiElementFactory.getInstance(project).createClosureFromText(buffer.toString());
+        GrClosableBlock templateClosure = (GrClosableBlock) block.replaceWithExpression(closure, false);
+
+        TemplateBuilder builder = TemplateBuilderFactory.getInstance().createTemplateBuilder(templateClosure);
+
+        int i = 0;
+        for (GrParameter p : templateClosure.getParameters()) {
+            GrTypeElement typeElement = p.getTypeElementGroovy();
+            PsiElement nameIdentifier = p.getNameIdentifierGroovy();
+
+            if (typeElement != null) {
+                TypeConstraint[] typeConstraints = {SupertypeConstraint.create(paramTypes.get(i++))};
+                ChooseTypeExpression expression =
+                    new ChooseTypeExpression(typeConstraints, PsiManager.getInstance(project), nameIdentifier.getResolveScope());
+                builder.replaceElement(typeElement, expression);
+            }
+            else {
+                ChooseTypeExpression expression =
+                    new ChooseTypeExpression(TypeConstraint.EMPTY_ARRAY, PsiManager.getInstance(project), nameIdentifier.getResolveScope());
+                builder.replaceElement(p.getModifierList(), expression);
+            }
+
+            builder.replaceElement(nameIdentifier, new ParameterNameExpression(nameIdentifier.getText()));
+        }
+
+        GrClosableBlock afterPostprocess = CodeInsightUtilCore.forcePsiPostprocessAndRestoreElement(templateClosure);
+        Template template = builder.buildTemplate();
+        TextRange range = afterPostprocess.getTextRange();
+        document.deleteString(range.getStartOffset(), range.getEndOffset());
+
+        TemplateEditingListener templateListener = new TemplateEditingAdapter() {
+            @Override
+            public void templateFinished(Template template, boolean brokenOff) {
+                WriteAction.run(() -> {
+                    PsiDocumentManager.getInstance(project).commitDocument(document);
+                    CaretModel caretModel = editor.getCaretModel();
+                    int offset = caretModel.getOffset();
+                    GrClosableBlock closableBlock =
+                        PsiTreeUtil.findElementOfClassAtOffset(file, offset - 1, GrClosableBlock.class, false);
+                    if (closableBlock != null) {
+                        PsiElement arrow = closableBlock.getArrow();
+                        if (arrow != null) {
+                            caretModel.moveToOffset(arrow.getTextRange().getEndOffset());
+                        }
+
+                        // fix space before closure lbrace
+                        TextRange range1 = closableBlock.getTextRange();
+                        CodeStyleManager.getInstance(project)
+                            .reformatRange(closableBlock.getParent(), range1.getStartOffset() - 1, range1.getEndOffset(), true);
+                    }
+                });
+            }
+        };
+
+        TemplateManager manager = TemplateManager.getInstance(project);
+        manager.startTemplate(editor, template, templateListener);
+    }
 }
