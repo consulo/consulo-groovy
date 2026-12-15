@@ -16,12 +16,15 @@
 package org.jetbrains.plugins.groovy.impl.lang.psi.typeEnhancers;
 
 import com.intellij.java.language.psi.*;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiMirrorElement;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.config.GroovyConfigUtils;
 import org.jetbrains.plugins.groovy.lang.psi.api.GroovyResolveResult;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.arguments.GrArgumentList;
@@ -33,109 +36,133 @@ import org.jetbrains.plugins.groovy.lang.psi.typeEnhancers.AbstractClosureParame
 import org.jetbrains.plugins.groovy.lang.psi.util.GroovyCommonClassNames;
 import org.jetbrains.plugins.groovy.lang.resolve.ResolveUtil;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * Created by Max Medvedev on 27/02/14
+ * @author Max Medvedev
+ * @since 2014-02-27
  */
 @ExtensionImpl
 public class ClosureParamsEnhancer extends AbstractClosureParameterEnhancer {
+    @Override
+    @RequiredReadAction
+    protected @Nullable PsiType getClosureParameterType(GrClosableBlock closure, int index) {
+        if (!GroovyConfigUtils.getInstance().isVersionAtLeast(closure, GroovyConfigUtils.GROOVY2_3)) {
+            return null;
+        }
 
-  @Nullable
-  @Override
-  protected PsiType getClosureParameterType(GrClosableBlock closure, int index) {
-    if (!GroovyConfigUtils.getInstance().isVersionAtLeast(closure, GroovyConfigUtils.GROOVY2_3)) return null;
+        GrParameter[] parameters = closure.getAllParameters();
+        if (containsParametersWithDeclaredType(parameters)) {
+            return null;
+        }
 
-    GrParameter[] parameters = closure.getAllParameters();
-    if (containsParametersWithDeclaredType(parameters)) {
-      return null;
+        List<PsiType[]> fittingSignatures = findFittingSignatures(closure);
+
+        if (fittingSignatures.size() == 1) {
+            PsiType[] expectedSignature = fittingSignatures.get(0);
+            return expectedSignature[index];
+        }
+
+        return null;
     }
 
-    List<PsiType[]> fittingSignatures = findFittingSignatures(closure);
+    @Nonnull
+    @RequiredReadAction
+    public static List<PsiType[]> findFittingSignatures(GrClosableBlock closure) {
+        GrCall call = findCall(closure);
+        if (call == null) {
+            return Collections.emptyList();
+        }
 
-    if (fittingSignatures.size() == 1) {
-      PsiType[] expectedSignature = fittingSignatures.get(0);
-      return expectedSignature[index];
+        List<PsiType[]> expectedSignatures = new ArrayList<>();
+
+        GroovyResolveResult[] variants = call.getCallVariants(closure);
+        for (GroovyResolveResult variant : variants) {
+            expectedSignatures.addAll(inferExpectedSignatures(variant, call, closure));
+        }
+
+        GrParameter[] parameters = closure.getAllParameters();
+        return ContainerUtil.findAll(expectedSignatures, types -> types.length == parameters.length);
     }
 
-    return null;
-  }
+    @RequiredReadAction
+    private static List<PsiType[]> inferExpectedSignatures(
+        @Nonnull GroovyResolveResult variant,
+        @Nonnull GrCall call,
+        @Nonnull GrClosableBlock closure
+    ) {
+        PsiElement element = variant.getElement();
 
-  @Nonnull
-  public static List<PsiType[]> findFittingSignatures(GrClosableBlock closure) {
-    GrCall call = findCall(closure);
-    if (call == null) return Collections.emptyList();
+        while (element instanceof PsiMirrorElement mirrorElem) {
+            element = mirrorElem.getPrototype();
+        }
+        if (!(element instanceof PsiMethod)) {
+            return Collections.emptyList();
+        }
 
-    List<PsiType[]> expectedSignatures = ContainerUtil.newArrayList();
+        List<Pair<PsiParameter, PsiType>> params = ResolveUtil.collectExpectedParamsByArg(closure,
+            new GroovyResolveResult[]{variant},
+            call.getNamedArguments(),
+            call.getExpressionArguments(),
+            call.getClosureArguments(), closure
+        );
+        if (params.isEmpty()) {
+            return Collections.emptyList();
+        }
 
-    GroovyResolveResult[] variants = call.getCallVariants(closure);
-    for (GroovyResolveResult variant : variants) {
-      expectedSignatures.addAll(inferExpectedSignatures(variant, call, closure));
+        Pair<PsiParameter, PsiType> pair = params.get(0);
+
+        PsiParameter param = pair.getFirst();
+        PsiModifierList modifierList = param.getModifierList();
+        if (modifierList == null) {
+            return Collections.emptyList();
+        }
+
+        PsiAnnotation anno = modifierList.findAnnotation(GroovyCommonClassNames.GROOVY_TRANSFORM_STC_CLOSURE_PARAMS);
+        if (anno == null) {
+            return Collections.emptyList();
+        }
+
+        PsiClass closureSignatureHint = GrAnnotationUtil.inferClassAttribute(anno, "value");
+        if (closureSignatureHint == null) {
+            return Collections.emptyList();
+        }
+
+        String qNameOfClosureSignatureHint = closureSignatureHint.getQualifiedName();
+        if (qNameOfClosureSignatureHint == null) {
+            return Collections.emptyList();
+        }
+
+        SignatureHintProcessor signatureHintProcessor = SignatureHintProcessor.getHintProcessor(qNameOfClosureSignatureHint);
+        if (signatureHintProcessor == null) {
+            return Collections.emptyList();
+        }
+
+        return signatureHintProcessor.inferExpectedSignatures(
+            (PsiMethod) element,
+            variant.getSubstitutor(),
+            SignatureHintProcessor.buildOptions(anno)
+        );
     }
 
-    final GrParameter[] parameters = closure.getAllParameters();
-    return ContainerUtil.findAll(expectedSignatures, types -> types.length == parameters.length);
-  }
-
-  private static List<PsiType[]> inferExpectedSignatures(@Nonnull GroovyResolveResult variant,
-                                                         @Nonnull GrCall call,
-                                                         @Nonnull GrClosableBlock closure) {
-    PsiElement element = variant.getElement();
-
-    while (element instanceof PsiMirrorElement) element = ((PsiMirrorElement)element).getPrototype();
-    if (!(element instanceof PsiMethod)) return Collections.emptyList();
-
-    List<Pair<PsiParameter, PsiType>> params = ResolveUtil.collectExpectedParamsByArg(closure,
-                                                                                      new GroovyResolveResult[]{variant},
-                                                                                      call.getNamedArguments(),
-                                                                                      call.getExpressionArguments(),
-                                                                                      call.getClosureArguments(), closure);
-    if (params.isEmpty()) return Collections.emptyList();
-
-    Pair<PsiParameter, PsiType> pair = params.get(0);
-
-    PsiParameter param = pair.getFirst();
-    PsiModifierList modifierList = param.getModifierList();
-    if (modifierList == null) return Collections.emptyList();
-
-    PsiAnnotation anno = modifierList.findAnnotation(GroovyCommonClassNames.GROOVY_TRANSFORM_STC_CLOSURE_PARAMS);
-    if (anno == null) return Collections.emptyList();
-
-    PsiClass closureSignatureHint = GrAnnotationUtil.inferClassAttribute(anno, "value");
-    if (closureSignatureHint == null) return Collections.emptyList();
-
-    String qnameOfClosureSignatureHint = closureSignatureHint.getQualifiedName();
-    if (qnameOfClosureSignatureHint == null) return Collections.emptyList();
-
-    SignatureHintProcessor signatureHintProcessor = SignatureHintProcessor.getHintProcessor(qnameOfClosureSignatureHint);
-    if (signatureHintProcessor == null) return Collections.emptyList();
-
-    return signatureHintProcessor.inferExpectedSignatures((PsiMethod)element,
-                                                          variant.getSubstitutor(),
-                                                          SignatureHintProcessor.buildOptions(anno));
-  }
-
-  private static boolean containsParametersWithDeclaredType(GrParameter[] parameters) {
-    return ContainerUtil.find(parameters, parameter -> parameter.getDeclaredType() != null) != null;
-  }
-
-  @Nullable
-  private static GrCall findCall(@Nonnull GrClosableBlock closure) {
-    PsiElement parent = closure.getParent();
-    if (parent instanceof GrCall && ArrayUtil.contains(closure, ((GrCall)parent).getClosureArguments())) {
-      return (GrCall)parent;
+    private static boolean containsParametersWithDeclaredType(GrParameter[] parameters) {
+        return ContainerUtil.find(parameters, parameter -> parameter.getDeclaredType() != null) != null;
     }
 
-    if (parent instanceof GrArgumentList) {
-      PsiElement pparent = parent.getParent();
-      if (pparent instanceof GrCall) {
-        return (GrCall)pparent;
-      }
-    }
+    @Nullable
+    @RequiredReadAction
+    private static GrCall findCall(@Nonnull GrClosableBlock closure) {
+        PsiElement parent = closure.getParent();
+        if (parent instanceof GrCall call && ArrayUtil.contains(closure, call.getClosureArguments())) {
+            return call;
+        }
 
-    return null;
-  }
+        if (parent instanceof GrArgumentList && parent.getParent() instanceof GrCall call) {
+            return call;
+        }
+
+        return null;
+    }
 }

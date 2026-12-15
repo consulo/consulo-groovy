@@ -22,7 +22,6 @@ import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.localize.LocalizeValue;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -108,7 +107,7 @@ public class GrFinalVariableAccessInspection extends BaseInspection {
                     PsiClass containingClass = field.getContainingClass();
                     if (containingClass == null || !PsiTreeUtil.isAncestor(containingClass, ref, true)) {
                         problemsHolder.newProblem(GroovyLocalize.cannotAssignAValueToFinalField0(field.getName()))
-                            .range((PsiElement) ref)
+                            .range(ref)
                             .create();
                     }
                 }
@@ -362,14 +361,15 @@ public class GrFinalVariableAccessInspection extends BaseInspection {
     private static List<GrMethod> getChainedConstructors(@Nonnull GrMethod constructor) {
         Set<Object> visited = new HashSet<>();
 
-        List<GrMethod> result = ContainerUtil.newArrayList(constructor);
+        List<GrMethod> result = new ArrayList<>();
+        result.add(constructor);
         while (true) {
             GrConstructorInvocation invocation = PsiUtil.getConstructorInvocation(constructor);
             if (invocation != null && invocation.isThisCall()) {
                 PsiMethod method = invocation.resolveMethod();
                 if (method != null && method.isConstructor() && visited.add(method)) {
-                    result.add((GrMethod) method);
                     constructor = (GrMethod) method;
+                    result.add(constructor);
                     continue;
                 }
             }

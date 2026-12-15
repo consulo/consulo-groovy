@@ -13,11 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.jetbrains.plugins.groovy.impl.mvc;
 
 import com.intellij.lang.properties.psi.PropertiesFile;
-import consulo.application.ApplicationManager;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.Application;
 import consulo.application.WriteAction;
 import consulo.application.util.function.CommonProcessors;
 import consulo.content.base.BinariesOrderRootType;
@@ -49,6 +50,7 @@ import consulo.module.content.layer.orderEntry.ModuleOrderEntry;
 import consulo.module.content.layer.orderEntry.OrderEntry;
 import consulo.module.content.util.ModuleRootModificationUtil;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
@@ -61,7 +63,6 @@ import consulo.virtualFileSystem.VirtualFileManager;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
-import org.jetbrains.annotations.NonNls;
 
 import java.io.File;
 import java.util.*;
@@ -72,9 +73,7 @@ import java.util.function.Consumer;
  */
 public class MvcModuleStructureUtil {
   private static final Logger LOG = Logger.getInstance("#org.jetbrains.plugins.groovy.mvc.MvcModuleStructureUtil");
-  @NonNls
   public static final String PLUGINS_DIRECTORY = "plugins";
-  @NonNls
   public static final String APPLICATION_PROPERTIES = "application.properties";
   public static final Key<String> LAST_MVC_VERSION = Key.create("LAST_MVC_VERSION");
 
@@ -97,7 +96,7 @@ public class MvcModuleStructureUtil {
                                                                              MvcProjectStructure structure) {
     ModuleRootManager moduleRootManager = ModuleRootManager.getInstance(structure.myModule);
 
-    Map<VirtualFile, Boolean> sourceRoots = new HashMap<VirtualFile, Boolean>();
+    Map<VirtualFile, Boolean> sourceRoots = new HashMap<>();
     for (ContentEntry entry : moduleRootManager.getContentEntries()) {
       for (ContentFolder folder : entry.getFolders(LanguageContentFolderScopes.productionAndTest())) {
         sourceRoots.put(folder.getFile(), folder.getType() == TestContentFolderTypeProvider.getInstance());
@@ -106,7 +105,7 @@ public class MvcModuleStructureUtil {
 
     root.refresh(false, true);
 
-    List<Consumer<ContentEntry>> actions = ContainerUtil.newArrayList();
+    List<Consumer<ContentEntry>> actions = new ArrayList<>();
 
     for (String src : structure.getSourceFolders()) {
       addSourceFolder(root, src, false, actions, sourceRoots);
@@ -151,14 +150,11 @@ public class MvcModuleStructureUtil {
                                               List<Consumer<ContentEntry>> actions,
                                               Map<VirtualFile, Boolean> sourceRoots) {
     if (sourceRoots.containsKey(file)) {
-      actions.add(new Consumer<ContentEntry>() {
-        @Override
-        public void accept(ContentEntry contentEntry) {
-          ContentFolder[] folders = contentEntry.getFolders(LanguageContentFolderScopes.all());
-          for (ContentFolder folder : folders) {
-            if (Comparing.equal(folder.getFile(), file)) {
-              contentEntry.removeFolder(folder);
-            }
+      actions.add(contentEntry -> {
+        ContentFolder[] folders = contentEntry.getFolders(LanguageContentFolderScopes.all());
+        for (ContentFolder folder : folders) {
+          if (Comparing.equal(folder.getFile(), file)) {
+            contentEntry.removeFolder(folder);
           }
         }
       });
@@ -177,13 +173,10 @@ public class MvcModuleStructureUtil {
       return null;
     }
 
-    return new Consumer<ModifiableRootModel>() {
-      @Override
-      public void accept(ModifiableRootModel model) {
-        Library.ModifiableModel libModel = modifyDefaultLibrary(model, libName);
-        libModel.addJarDirectory(libDir, false);
-        libModel.commit();
-      }
+    return model -> {
+      Library.ModifiableModel libModel = modifyDefaultLibrary(model, libName);
+      libModel.addJarDirectory(libDir, false);
+      libModel.commit();
     };
   }
 
@@ -227,15 +220,12 @@ public class MvcModuleStructureUtil {
 
     if (existingFolderIsTest != null) {
       if (isTest && !existingFolderIsTest) { // see http://youtrack.jetbrains.net/issue/IDEA-70642
-        actions.add(new Consumer<ContentEntry>() {
-          @Override
-          public void accept(ContentEntry entry) {
-            for (ContentFolder folder : entry.getFolders(LanguageContentFolderScopes.all())) {
-              if (Comparing.equal(folder.getFile(), src)) {
-                entry.removeFolder(folder);
-                entry.addFolder(src, TestContentFolderTypeProvider.getInstance());
-                break;
-              }
+        actions.add(entry -> {
+          for (ContentFolder folder : entry.getFolders(LanguageContentFolderScopes.all())) {
+            if (Comparing.equal(folder.getFile(), src)) {
+              entry.removeFolder(folder);
+              entry.addFolder(src, TestContentFolderTypeProvider.getInstance());
+              break;
             }
           }
         });
@@ -243,15 +233,13 @@ public class MvcModuleStructureUtil {
       return;
     }
 
-    actions.add(new Consumer<ContentEntry>() {
-      @Override
-      public void accept(ContentEntry contentEntry) {
-        contentEntry.addFolder(src, isTest ? TestContentFolderTypeProvider.getInstance() : ProductionContentFolderTypeProvider.getInstance
-          ());
-      }
-    });
+    actions.add(contentEntry -> contentEntry.addFolder(
+      src,
+      isTest ? TestContentFolderTypeProvider.getInstance() : ProductionContentFolderTypeProvider.getInstance()
+    ));
   }
 
+  @RequiredWriteAction
   public static void updateModuleStructure(Module module, MvcProjectStructure structure, @Nonnull VirtualFile root) {
     List<Consumer<ModifiableRootModel>> actions = getUpdateProjectStructureActions(Collections.singletonList(root), structure);
 
@@ -284,12 +272,12 @@ public class MvcModuleStructureUtil {
       appRoot.refresh(false, false);
     }
 
-    List<Consumer<ModifiableRootModel>> actions = ContainerUtil.newArrayList();
+    List<Consumer<ModifiableRootModel>> actions = new ArrayList<>();
     removeInvalidSourceRoots(actions, structure);
     cleanupDefaultLibrary(structure.myModule, actions, appRoots, structure.getUserLibraryName());
-    moveupLibrariesFromMavenPlugin(structure.myModule, actions);
+    moveUpLibrariesFromMavenPlugin(structure.myModule, actions);
 
-    List<VirtualFile> rootsToFacetSetup = new ArrayList<VirtualFile>(appRoots.size());
+    List<VirtualFile> rootsToFacetSetup = new ArrayList<>(appRoots.size());
     for (VirtualFile appRoot : appRoots) {
       if (checkValidity(appRoot)) {
         ContainerUtil.addIfNotNull(actions, addSourceRootsAndLibDirectory(appRoot, structure));
@@ -297,7 +285,7 @@ public class MvcModuleStructureUtil {
       }
     }
 
-    List<Runnable> facetActions = new ArrayList<Runnable>();
+    List<Runnable> facetActions = new ArrayList<>();
     structure.setupFacets(facetActions, rootsToFacetSetup);
     for (Runnable action : facetActions) {
       actions.add(model -> action.run());
@@ -307,7 +295,7 @@ public class MvcModuleStructureUtil {
   }
 
   @Nullable
-  private static OrderEntry[] moveupLibrariesFromMavenPlugin(ModuleRootModel moduleRootModel) {
+  private static OrderEntry[] moveUpLibrariesFromMavenPlugin(ModuleRootModel moduleRootModel) {
     LibraryOrderEntry newestLibrary = null;
     int firstLibraryIndex = 0;
     int newestLibraryIndex = 0;
@@ -323,11 +311,9 @@ public class MvcModuleStructureUtil {
             firstLibraryIndex = i;
             newestLibraryIndex = i;
           }
-          else {
-            if (libraryName.compareTo(newestLibrary.getLibraryName()) > 0) {
-              newestLibraryIndex = i;
-              newestLibrary = libraryEntry;
-            }
+          else if (libraryName.compareTo(newestLibrary.getLibraryName()) > 0) {
+            newestLibraryIndex = i;
+            newestLibrary = libraryEntry;
           }
         }
       }
@@ -342,15 +328,12 @@ public class MvcModuleStructureUtil {
     return res;
   }
 
-  private static void moveupLibrariesFromMavenPlugin(Module module, List<Consumer<ModifiableRootModel>> actions) {
-    if (moveupLibrariesFromMavenPlugin(ModuleRootManager.getInstance(module)) != null) {
-      actions.add(new Consumer<ModifiableRootModel>() {
-        @Override
-        public void accept(ModifiableRootModel modifiableRootModel) {
-          OrderEntry[] orderEntries = moveupLibrariesFromMavenPlugin(modifiableRootModel);
-          if (orderEntries != null) {
-            modifiableRootModel.rearrangeOrderEntries(orderEntries);
-          }
+  private static void moveUpLibrariesFromMavenPlugin(Module module, List<Consumer<ModifiableRootModel>> actions) {
+    if (moveUpLibrariesFromMavenPlugin(ModuleRootManager.getInstance(module)) != null) {
+      actions.add(modifiableRootModel -> {
+        OrderEntry[] orderEntries = moveUpLibrariesFromMavenPlugin(modifiableRootModel);
+        if (orderEntries != null) {
+          modifiableRootModel.rearrangeOrderEntries(orderEntries);
         }
       });
     }
@@ -373,18 +356,15 @@ public class MvcModuleStructureUtil {
     }
 
     if (!toRemove.isEmpty() || !toRemoveContent.isEmpty()) {
-      actions.add(new Consumer<ModifiableRootModel>() {
-        @Override
-        public void accept(ModifiableRootModel model) {
-          for (ContentEntry entry : toRemoveContent) {
-            model.removeContentEntry(entry);
-          }
+      actions.add(model -> {
+        for (ContentEntry entry : toRemoveContent) {
+          model.removeContentEntry(entry);
+        }
 
-          for (ContentEntry entry : model.getContentEntries()) {
-            for (ContentFolder folder : entry.getFolders(LanguageContentFolderScopes.all())) {
-              if (toRemove.remove(folder)) {
-                entry.removeFolder(folder);
-              }
+        for (ContentEntry entry : model.getContentEntries()) {
+          for (ContentFolder folder : entry.getFolders(LanguageContentFolderScopes.all())) {
+            if (toRemove.remove(folder)) {
+              entry.removeFolder(folder);
             }
           }
         }
@@ -403,7 +383,7 @@ public class MvcModuleStructureUtil {
 
     VirtualFileManager virtualFileManager = VirtualFileManager.getInstance();
 
-    final List<String> toRemoveUrls = new ArrayList<String>();
+    final List<String> toRemoveUrls = new ArrayList<>();
 
     for (String url : library.getUrls(BinariesOrderRootType.ID)) {
       VirtualFile virtualFile = virtualFileManager.findFileByUrl(url);
@@ -421,15 +401,12 @@ public class MvcModuleStructureUtil {
     }
 
     if (!toRemoveUrls.isEmpty()) {
-      actions.add(new Consumer<ModifiableRootModel>() {
-        @Override
-        public void accept(ModifiableRootModel model) {
-          Library.ModifiableModel modifiableModel = modifyDefaultLibrary(model, libName);
-          for (String url : toRemoveUrls) {
-            modifiableModel.removeRoot(url, BinariesOrderRootType.ID);
-          }
-          modifiableModel.commit();
+      actions.add(model -> {
+        Library.ModifiableModel modifiableModel = modifyDefaultLibrary(model, libName);
+        for (String url : toRemoveUrls) {
+          modifiableModel.removeRoot(url, BinariesOrderRootType.ID);
         }
+        modifiableModel.commit();
       });
     }
   }
@@ -445,7 +422,7 @@ public class MvcModuleStructureUtil {
   }
 
   public static List<Module> getAllModulesWithSupport(Project project, MvcFramework framework) {
-    List<Module> modules = new ArrayList<Module>();
+    List<Module> modules = new ArrayList<>();
     for (Module module : ModuleManager.getInstance(project).getModules()) {
       if (framework.hasSupport(module)) {
         modules.add(module);
@@ -454,8 +431,7 @@ public class MvcModuleStructureUtil {
     return modules;
   }
 
-  @Nullable
-  private static Library extractNonModuleLibraries(List<Library> result,
+  private static @Nullable Library extractNonModuleLibraries(List<Library> result,
                                                    ModuleRootManager rootManager,
                                                    boolean providedOnly,
                                                    String userLibraryName) {
@@ -471,10 +447,8 @@ public class MvcModuleStructureUtil {
           if (libraryName != null && libraryName.startsWith(userLibraryName)) {
             userLibrary = library;
           }
-          else {
-            if (library.getTable() != null && (!providedOnly || !libraryEntry.getScope().isForProductionRuntime())) {
-              result.add(library);
-            }
+          else if (library.getTable() != null && (!providedOnly || !libraryEntry.getScope().isForProductionRuntime())) {
+            result.add(library);
           }
         }
       }
@@ -488,7 +462,7 @@ public class MvcModuleStructureUtil {
       return Collections.emptySet();
     }
 
-    Set<String> res = new HashSet<String>();
+    Set<String> res = new HashSet<>();
 
     for (String url : library.getUrls(BinariesOrderRootType.ID)) {
       if (!library.isJarDirectory(url)) {
@@ -506,10 +480,10 @@ public class MvcModuleStructureUtil {
     boolean isSdkEquals = Comparing.equal(ModuleUtilCore.getExtension(pluginsModule, JavaModuleExtensionImpl.class),
                                                 ModuleUtilCore.getExtension(appModule, JavaModuleExtensionImpl.class));
 
-    List<Library> appLibraries = new ArrayList<Library>();
+    List<Library> appLibraries = new ArrayList<>();
     Library appUserLibrary = extractNonModuleLibraries(appLibraries, appRootManager, false, framework.getUserLibraryName());
 
-    List<Library> auxLibraries = new ArrayList<Library>();
+    List<Library> auxLibraries = new ArrayList<>();
     Library auxUserLibrary = extractNonModuleLibraries(auxLibraries, auxRootManager, false, framework.getUserLibraryName());
 
     boolean isLibrariesEquals = appLibraries.equals(auxLibraries) && getJarUrls(auxUserLibrary).equals(getJarUrls(appUserLibrary));
@@ -552,8 +526,9 @@ public class MvcModuleStructureUtil {
     return null;
   }
 
+  @RequiredWriteAction
   public static void removeAuxiliaryModule(Module toRemove) {
-    List<ModifiableRootModel> usingModels = new SmartList<ModifiableRootModel>();
+    List<ModifiableRootModel> usingModels = new SmartList<>();
 
     Project project = toRemove.getProject();
     ModuleManager moduleManager = ModuleManager.getInstance(project);
@@ -574,16 +549,14 @@ public class MvcModuleStructureUtil {
 
     ModifiableModuleModel moduleModel = moduleManager.getModifiableModel();
 
-    ModuleDeleteProvider.removeModule(toRemove,
-                                                                                                   null,
-                                                                                                   usingModels,
-                                                                                                   moduleModel);
+    ModuleDeleteProvider.removeModule(toRemove, null, usingModels, moduleModel);
 
     ModifiableRootModel[] rootModels = usingModels.toArray(new ModifiableRootModel[usingModels.size()]);
     ModifiableModelCommitter.getInstance(project).multiCommit(rootModels, moduleModel);
   }
 
   @Nonnull
+  @RequiredWriteAction
   public static Module createAuxiliaryModule(@Nonnull Module appModule, String moduleName, MvcFramework framework) {
     ModuleManager moduleManager = ModuleManager.getInstance(appModule.getProject());
     ModifiableModuleModel moduleModel = moduleManager.getModifiableModel();
@@ -605,6 +578,7 @@ public class MvcModuleStructureUtil {
     return pluginsModule;
   }
 
+  @RequiredUIAccess
   public static void ensureDependency(@Nonnull Module from, @Nonnull Module to, boolean exported) {
     if (!from.equals(to) && !hasDependency(from, to)) {
       ModuleRootModificationUtil.addDependency(from, to, DependencyScope.COMPILE, exported);
@@ -623,21 +597,20 @@ public class MvcModuleStructureUtil {
     return false;
   }
 
+  @RequiredWriteAction
   public static void removeDependency(@Nonnull Module from, @Nonnull Module to) {
     if (!from.equals(to) && hasDependency(from, to)) {
       ModifiableRootModel fromModel = ModuleRootManager.getInstance(from).getModifiableModel();
       for (OrderEntry entry : fromModel.getOrderEntries()) {
-        if (entry instanceof ModuleOrderEntry) {
-          ModuleOrderEntry moduleOrderEntry = (ModuleOrderEntry)entry;
-          if (to == moduleOrderEntry.getModule()) {
-            fromModel.removeOrderEntry(moduleOrderEntry);
-          }
+        if (entry instanceof ModuleOrderEntry moduleOrderEntry && to == moduleOrderEntry.getModule()) {
+          fromModel.removeOrderEntry(moduleOrderEntry);
         }
       }
       fromModel.commit();
     }
   }
 
+  @RequiredReadAction
   public static void copySdk(ModuleRootModel from, ModifiableRootModel to) {
     JavaModuleExtension fromExtension = from.getExtension(JavaModuleExtension.class);
     JavaMutableModuleExtension toExtension = (JavaMutableModuleExtension)to.getExtension(JavaModuleExtension.class);
@@ -648,6 +621,7 @@ public class MvcModuleStructureUtil {
     toExtension.getInheritableSdk().set(fromExtension.getInheritableSdk());
   }
 
+  @RequiredReadAction
   public static void copySdkAndLibraries(ModuleRootModel from, ModifiableRootModel to, @Nonnull MvcFramework framework) {
     copySdk(from, to);
     copyUserLibraries(from, to, framework);
@@ -666,10 +640,8 @@ public class MvcModuleStructureUtil {
           if (libraryName != null && libraryName.startsWith(framework.getUserLibraryName())) {
             userLibraryTo = library;
           }
-          else {
-            if (library.getTable() != null && (!libraryEntry.getScope().isForProductionRuntime() || framework.isSDKLibrary(library))) {
-              to.removeOrderEntry(entry);
-            }
+          else if (library.getTable() != null && (!libraryEntry.getScope().isForProductionRuntime() || framework.isSDKLibrary(library))) {
+            to.removeOrderEntry(entry);
           }
         }
       }
@@ -687,11 +659,9 @@ public class MvcModuleStructureUtil {
           if (libraryName != null && libraryName.startsWith(framework.getUserLibraryName())) {
             userLibraryFrom = library;
           }
-          else {
-            if (library.getTable() != null) {
-              LibraryOrderEntry libraryOrderEntry = to.addLibraryEntry(library);
-              libraryOrderEntry.setScope(DependencyScope.PROVIDED);
-            }
+          else if (library.getTable() != null) {
+            LibraryOrderEntry libraryOrderEntry = to.addLibraryEntry(library);
+            libraryOrderEntry.setScope(DependencyScope.PROVIDED);
           }
         }
       }
@@ -738,19 +708,17 @@ public class MvcModuleStructureUtil {
     model.commit();
   }
 
-  public static Consumer<ModifiableRootModel> removeStaleContentEntries(final Collection<VirtualFile> pluginDirs) {
-    return new Consumer<ModifiableRootModel>() {
-      @Override
-      public void accept(ModifiableRootModel modifiableRootModel) {
-        for (ContentEntry entry : modifiableRootModel.getContentEntries()) {
-          if (!pluginDirs.contains(entry.getFile())) {
-            modifiableRootModel.removeContentEntry(entry);
-          }
+  public static Consumer<ModifiableRootModel> removeStaleContentEntries(Collection<VirtualFile> pluginDirs) {
+    return modifiableRootModel -> {
+      for (ContentEntry entry : modifiableRootModel.getContentEntries()) {
+        if (!pluginDirs.contains(entry.getFile())) {
+          modifiableRootModel.removeContentEntry(entry);
         }
       }
     };
   }
 
+  @RequiredWriteAction
   public static void updateAuxModuleStructure(Module auxModule, Collection<VirtualFile> pluginDirs, MvcFramework framework) {
     MvcProjectStructure structure = framework.createProjectStructure(auxModule, true);
     List<Consumer<ModifiableRootModel>> actions = getUpdateProjectStructureActions(pluginDirs, structure);
@@ -774,17 +742,13 @@ public class MvcModuleStructureUtil {
     }
   }
 
-  public static Consumer<ModifiableRootModel> exportDefaultLibrary(final String libraryName) {
-    return new Consumer<ModifiableRootModel>() {
-      @Override
-      public void accept(ModifiableRootModel modifiableRootModel) {
-        for (OrderEntry entry : modifiableRootModel.getOrderEntries()) {
-          if (entry instanceof LibraryOrderEntry) {
-            LibraryOrderEntry libraryOrderEntry = (LibraryOrderEntry)entry;
-            String lName = libraryOrderEntry.getLibraryName();
-            if (lName != null && lName.startsWith(libraryName)) {
-              libraryOrderEntry.setExported(true);
-            }
+  public static Consumer<ModifiableRootModel> exportDefaultLibrary(String libraryName) {
+    return modifiableRootModel -> {
+      for (OrderEntry entry : modifiableRootModel.getOrderEntries()) {
+        if (entry instanceof LibraryOrderEntry libraryOrderEntry) {
+          String lName = libraryOrderEntry.getLibraryName();
+          if (lName != null && lName.startsWith(libraryName)) {
+            libraryOrderEntry.setExported(true);
           }
         }
       }
@@ -801,8 +765,9 @@ public class MvcModuleStructureUtil {
     return false;
   }
 
+  @RequiredWriteAction
   public static void updateGlobalPluginModule(@Nonnull Project project, @Nonnull MvcFramework framework) {
-    MultiMap<VirtualFile, Module> map = new MultiMap<VirtualFile, Module>();
+    MultiMap<VirtualFile, Module> map = new MultiMap<>();
 
     for (Module module : ModuleManager.getInstance(project).getModules()) {
       if (framework.hasSupport(module)) {
@@ -813,7 +778,7 @@ public class MvcModuleStructureUtil {
       }
     }
 
-    Map<VirtualFile, Module> globalAuxModules = new HashMap<VirtualFile, Module>();
+    Map<VirtualFile, Module> globalAuxModules = new HashMap<>();
 
     for (Module module : ModuleManager.getInstance(project).getModules()) {
       if (framework.isGlobalPluginModule(module)) {
@@ -857,7 +822,7 @@ public class MvcModuleStructureUtil {
     assert map.size() == globalAuxModules.size();
 
     for (VirtualFile virtualFile : map.keySet()) {
-      List<VirtualFile> pluginRoots = new ArrayList<VirtualFile>();
+      List<VirtualFile> pluginRoots = new ArrayList<>();
 
       for (VirtualFile child : virtualFile.getChildren()) {
         if (child.isDirectory()) {
@@ -882,6 +847,7 @@ public class MvcModuleStructureUtil {
     }
   }
 
+  @RequiredReadAction
   private static String generateUniqueModuleName(@Nonnull Project project, String prefix) {
     ModuleManager manager = ModuleManager.getInstance(project);
     int i = 0;
@@ -896,11 +862,11 @@ public class MvcModuleStructureUtil {
     while (true);
   }
 
-  @Nullable
-  public static Module updateAuxiliaryPluginsModuleRoots(Module appModule, MvcFramework framework) {
+  @RequiredWriteAction
+  public static @Nullable Module updateAuxiliaryPluginsModuleRoots(Module appModule, MvcFramework framework) {
     Module commonPluginsModule = framework.findCommonPluginsModule(appModule);
 
-    Set<VirtualFile> pluginRoots = new HashSet<VirtualFile>();
+    Set<VirtualFile> pluginRoots = new HashSet<>();
 
     VirtualFile globalPluginsDir = refreshAndFind(framework.getGlobalPluginsDir(appModule));
 
@@ -949,13 +915,14 @@ public class MvcModuleStructureUtil {
   }
 
   @Nullable
+  @RequiredUIAccess
   public static VirtualFile findFile(@Nullable File file, boolean refresh) {
     if (file == null) {
       return null;
     }
 
     if (refresh) {
-      ApplicationManager.getApplication().assertIsDispatchThread();
+      Application.get().assertIsDispatchThread();
       return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file);
     }
     else {

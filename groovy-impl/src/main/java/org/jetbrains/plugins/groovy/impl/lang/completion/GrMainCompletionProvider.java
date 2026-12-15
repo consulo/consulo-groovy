@@ -20,7 +20,9 @@ import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import com.intellij.java.language.psi.codeStyle.VariableKind;
 import com.intellij.java.language.psi.util.InheritanceUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.matcher.PrefixMatcher;
+import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.completion.*;
 import consulo.language.editor.completion.lookup.LookupElement;
 import consulo.language.editor.completion.lookup.LookupElementBuilder;
@@ -32,13 +34,10 @@ import consulo.language.pattern.PlatformPatterns;
 import consulo.language.psi.*;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.ProcessingContext;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.EmptyRunnable;
 import consulo.util.lang.StringUtil;
-import java.util.function.Predicate;
-import consulo.util.lang.function.PairConsumer;
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
-import org.jetbrains.plugins.groovy.GroovyBundle;
 import org.jetbrains.plugins.groovy.impl.refactoring.DefaultGroovyVariableNameValidator;
 import org.jetbrains.plugins.groovy.impl.refactoring.GroovyNameSuggestionUtil;
 import org.jetbrains.plugins.groovy.impl.refactoring.inline.InlineMethodConflictSolver;
@@ -62,8 +61,6 @@ import org.jetbrains.plugins.groovy.lang.psi.api.types.GrTypeParameterList;
 import org.jetbrains.plugins.groovy.lang.psi.util.GroovyPropertyUtils;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 
-import jakarta.annotation.Nonnull;
-
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -75,6 +72,7 @@ public class GrMainCompletionProvider implements CompletionProvider {
   public static final ElementPattern<PsiElement> IN_CATCH_TYPE =
     PlatformPatterns.psiElement().afterLeaf(PlatformPatterns.psiElement().withText("(").withParent(GrCatchClause.class));
 
+  @RequiredReadAction
   private static void addUnfinishedMethodTypeParameters(@Nonnull PsiElement position, @Nonnull CompletionResultSet result) {
     GrTypeParameterList candidate = findTypeParameterListCandidate(position);
 
@@ -85,6 +83,7 @@ public class GrMainCompletionProvider implements CompletionProvider {
     }
   }
 
+  @RequiredReadAction
   private static void suggestVariableNames(PsiElement context, CompletionResultSet result) {
     PsiElement parent = context.getParent();
     if (GroovyCompletionUtil.isWildcardCompletion(context)) {
@@ -126,10 +125,10 @@ public class GrMainCompletionProvider implements CompletionProvider {
   }
 
   @Nullable
+  @RequiredReadAction
   private static GrReferenceElement findGroovyReference(@Nonnull PsiElement position) {
-    PsiElement parent = position.getParent();
-    if (parent instanceof GrReferenceElement) {
-      return (GrReferenceElement)parent;
+    if (position.getParent() instanceof GrReferenceElement refElem) {
+      return refElem;
     }
     if (couldContainReference(position)) {
       return GroovyPsiElementFactory.getInstance(position.getProject()).createReferenceElementFromText("Foo", position);
@@ -137,6 +136,7 @@ public class GrMainCompletionProvider implements CompletionProvider {
     return null;
   }
 
+  @RequiredReadAction
   private static boolean couldContainReference(PsiElement position) {
     return IN_CATCH_TYPE.accepts(position) || AFTER_AT.accepts(position) || GroovyCompletionUtil.isFirstElementAfterPossibleModifiersInVariableDeclaration(
       position,
@@ -144,69 +144,62 @@ public class GrMainCompletionProvider implements CompletionProvider {
       .isTupleVarNameWithoutTypeDeclared(position);
   }
 
-  @Nullable
-  private static GrTypeParameterList findTypeParameterListCandidate(@Nonnull PsiElement position) {
-    PsiElement parent = position.getParent();
-    if (parent instanceof GrVariable) {
-      PsiElement pparent = parent.getParent();
-      if (pparent instanceof GrVariableDeclaration) {
-        PsiElement errorElement = PsiUtil.skipWhitespacesAndComments(parent.getPrevSibling(), false);
-        if (errorElement instanceof PsiErrorElement) {
-          PsiElement child = errorElement.getFirstChild();
-          if (child instanceof GrTypeParameterList) {
-            return (GrTypeParameterList)child;
-          }
-        }
-      }
+  @RequiredReadAction
+  private static @Nullable GrTypeParameterList findTypeParameterListCandidate(@Nonnull PsiElement position) {
+    if (position.getParent() instanceof GrVariable variable
+      && variable.getParent() instanceof GrVariableDeclaration
+      && PsiUtil.skipWhitespacesAndComments(variable.getPrevSibling(), false) instanceof PsiErrorElement errorElem
+      && errorElem.getFirstChild() instanceof GrTypeParameterList typeParamList) {
+      return typeParamList;
     }
     return null;
   }
 
+  @RequiredReadAction
   public static boolean isClassNamePossible(PsiElement position) {
-    PsiElement parent = position.getParent();
-    if (parent instanceof GrReferenceElement) {
-      return ((GrReferenceElement)parent).getQualifier() == null;
+    if (position.getParent() instanceof GrReferenceElement refElem) {
+      return refElem.getQualifier() == null;
     }
     return couldContainReference(position);
   }
 
-  private static void addAllClasses(CompletionParameters parameters,
-                                    final CompletionResultSet result,
-                                    JavaCompletionSession inheritors) {
-    addAllClasses(parameters, new Consumer<LookupElement>() {
-      @Override
-      public void accept(LookupElement element) {
-        result.addElement(element);
-      }
-    }, inheritors, result.getPrefixMatcher());
+  @RequiredReadAction
+  private static void addAllClasses(CompletionParameters parameters, CompletionResultSet result, JavaCompletionSession inheritors) {
+    addAllClasses(parameters, result::addElement, inheritors, result.getPrefixMatcher());
   }
 
+  @RequiredReadAction
   public static void addAllClasses(CompletionParameters parameters,
-                                   final Consumer<LookupElement> consumer,
-                                   final JavaCompletionSession inheritors,
+                                   Consumer<LookupElement> consumer,
+                                   JavaCompletionSession inheritors,
                                    PrefixMatcher matcher) {
     PsiElement position = parameters.getPosition();
-    final boolean afterNew = JavaClassNameCompletionContributor.AFTER_NEW.accepts(position);
-    AllClassesGetter.processJavaClasses(parameters, matcher, parameters.getInvocationCount() <= 1, new Consumer<PsiClass>() {
-      @Override
-      public void accept(PsiClass psiClass) {
-        for (JavaPsiClassReferenceElement element : JavaClassNameCompletionContributor.createClassLookupItems(psiClass,
-                                                                                                              afterNew,
-                                                                                                              new GroovyClassNameInsertHandler(),
-            c -> !inheritors.alreadyProcessed(c))) {
+    boolean afterNew = JavaClassNameCompletionContributor.AFTER_NEW.accepts(position);
+    AllClassesGetter.processJavaClasses(
+      parameters,
+      matcher,
+      parameters.getInvocationCount() <= 1,
+      psiClass -> {
+        for (JavaPsiClassReferenceElement element : JavaClassNameCompletionContributor.createClassLookupItems(
+            psiClass,
+            afterNew,
+            new GroovyClassNameInsertHandler(),
+            thisClass -> !inheritors.alreadyProcessed(thisClass)
+        )) {
           consumer.accept(element);
         }
       }
-    });
+    );
   }
 
   @Nonnull
+  @RequiredReadAction
   static Runnable completeReference(CompletionParameters parameters,
-                                    final GrReferenceElement reference,
-                                    final JavaCompletionSession inheritorsHolder,
+                                    GrReferenceElement reference,
+                                    JavaCompletionSession inheritorsHolder,
                                     PrefixMatcher matcher,
                                     final Consumer<LookupElement> _consumer) {
-    final Consumer<LookupElement> consumer = new Consumer<LookupElement>() {
+    Consumer<LookupElement> consumer = new Consumer<>() {
       final Set<LookupElement> added = new HashSet<>();
 
       @Override
@@ -217,19 +210,18 @@ public class GrMainCompletionProvider implements CompletionProvider {
       }
     };
 
-    final Map<PsiModifierListOwner, LookupElement> staticMembers = new HashMap<>();
+    Map<PsiModifierListOwner, LookupElement> staticMembers = new HashMap<>();
     PsiElement qualifier = reference.getQualifier();
-    final PsiType qualifierType = qualifier instanceof GrExpression ? ((GrExpression)qualifier).getType() : null;
+    PsiType qualifierType = qualifier instanceof GrExpression expr ? expr.getType() : null;
 
-    if (reference instanceof GrReferenceExpression && (qualifier instanceof GrExpression || qualifier == null)) {
-      for (String string : CompleteReferencesWithSameQualifier.getVariantsWithSameQualifier((GrReferenceExpression)reference,
-                                                                                            matcher,
-                                                                                            (GrExpression)qualifier)) {
+    if (reference instanceof GrReferenceExpression ref && (qualifier instanceof GrExpression || qualifier == null)) {
+      for (String string : CompleteReferencesWithSameQualifier.getVariantsWithSameQualifier(ref, matcher, (GrExpression)qualifier)) {
         consumer.accept(LookupElementBuilder.create(string).withItemTextUnderlined(true));
       }
-      if (parameters.getInvocationCount() < 2 && qualifier != null && qualifierType == null && !(qualifier instanceof GrReferenceExpression && ((GrReferenceExpression)qualifier)
-        .resolve()
-        instanceof PsiJavaPackage)) {
+      if (parameters.getInvocationCount() < 2
+        && qualifier != null
+        && qualifierType == null
+        && !(qualifier instanceof GrReferenceExpression qRef && qRef.resolve() instanceof PsiJavaPackage)) {
         if (parameters.getInvocationCount() == 1) {
           showInfo();
         }
@@ -237,49 +229,50 @@ public class GrMainCompletionProvider implements CompletionProvider {
       }
     }
 
-    final List<LookupElement> zeroPriority = ContainerUtil.newArrayList();
+    List<LookupElement> zeroPriority = new ArrayList<>();
 
-    GroovyCompletionUtil.processVariants(reference, matcher, parameters, new Consumer<LookupElement>() {
-      @Override
-      public void accept(LookupElement lookupElement) {
-        Object object = lookupElement.getObject();
-        if (object instanceof GroovyResolveResult) {
-          object = ((GroovyResolveResult)object).getElement();
-        }
+    GroovyCompletionUtil.processVariants(reference, matcher, parameters, lookupElement -> {
+      Object object = lookupElement.getObject();
+      if (object instanceof GroovyResolveResult) {
+        object = ((GroovyResolveResult)object).getElement();
+      }
 
-        if (isLightElementDeclaredDuringCompletion(object)) {
-          return;
-        }
+      if (isLightElementDeclaredDuringCompletion(object)) {
+        return;
+      }
 
-        if (!(lookupElement instanceof LookupElementBuilder) && inheritorsHolder.alreadyProcessed(lookupElement)) {
-          return;
-        }
+      if (!(lookupElement instanceof LookupElementBuilder) && inheritorsHolder.alreadyProcessed(lookupElement)) {
+        return;
+      }
 
-        if (object instanceof PsiMember && JavaCompletionUtil.isInExcludedPackage((PsiMember)object, true)) {
-          return;
-        }
+      if (object instanceof PsiMember && JavaCompletionUtil.isInExcludedPackage((PsiMember)object, true)) {
+        return;
+      }
 
-        if (!(object instanceof PsiClass)) {
-          int priority = assignPriority(lookupElement, qualifierType);
-          lookupElement = JavaCompletionUtil.highlightIfNeeded(qualifierType,
-																															 PrioritizedLookupElement.withPriority(lookupElement, priority),
-																															 object,
-																															 reference);
-        }
+      if (!(object instanceof PsiClass)) {
+        int priority = assignPriority(lookupElement, qualifierType);
+        lookupElement = JavaCompletionUtil.highlightIfNeeded(
+          qualifierType,
+          PrioritizedLookupElement.withPriority(lookupElement, priority),
+          object,
+          reference
+        );
+      }
 
-        if ((object instanceof PsiMethod || object instanceof PsiField) && ((PsiModifierListOwner)object).hasModifierProperty(PsiModifier.STATIC)) {
-          if (lookupElement.getLookupString().equals(((PsiMember)object).getName())) {
-            staticMembers.put(CompletionUtilCore.getOriginalOrSelf((PsiModifierListOwner)object), lookupElement);
-          }
+      if (object instanceof PsiMember member
+          && (object instanceof PsiMethod || object instanceof PsiField)
+          && member.isStatic()) {
+        if (lookupElement.getLookupString().equals(member.getName())) {
+          staticMembers.put(CompletionUtilCore.getOriginalOrSelf(member), lookupElement);
         }
+      }
 
-        PrioritizedLookupElement prio = lookupElement.as(PrioritizedLookupElement.CLASS_CONDITION_KEY);
-        if (prio == null || prio.getPriority() == 0) {
-          zeroPriority.add(lookupElement);
-        }
-        else {
-          consumer.accept(lookupElement);
-        }
+      PrioritizedLookupElement prio = lookupElement.as(PrioritizedLookupElement.CLASS_CONDITION_KEY);
+      if (prio == null || prio.getPriority() == 0) {
+        zeroPriority.add(lookupElement);
+      }
+      else {
+        consumer.accept(lookupElement);
       }
     });
 
@@ -293,6 +286,7 @@ public class GrMainCompletionProvider implements CompletionProvider {
     return EmptyRunnable.INSTANCE;
   }
 
+  @RequiredReadAction
   private static boolean isLightElementDeclaredDuringCompletion(Object object) {
     if (!(object instanceof LightElement && object instanceof PsiNamedElement)) {
       return false;
@@ -302,18 +296,36 @@ public class GrMainCompletionProvider implements CompletionProvider {
       return false;
     }
 
-    return name.contains(CompletionInitializationContext.DUMMY_IDENTIFIER_TRIMMED.trim()) || name.contains(GrDummyIdentifierProvider.DUMMY_IDENTIFIER_DECAPITALIZED
-                                                                                                             .trim());
+    return name.contains(CompletionInitializationContext.DUMMY_IDENTIFIER_TRIMMED.trim())
+        || name.contains(GrDummyIdentifierProvider.DUMMY_IDENTIFIER_DECAPITALIZED.trim());
   }
 
+  @RequiredReadAction
   private static Runnable addStaticMembers(CompletionParameters parameters,
-                                           final PrefixMatcher matcher,
-                                           final Map<PsiModifierListOwner, LookupElement> staticMembers,
-                                           final Consumer<LookupElement> consumer) {
-    final StaticMemberProcessor processor = completeStaticMembers(parameters);
-    processor.processMembersOfRegisteredClasses(matcher, new PairConsumer<PsiMember, PsiClass>() {
-      @Override
-      public void consume(PsiMember member, PsiClass psiClass) {
+                                           PrefixMatcher matcher,
+                                           Map<PsiModifierListOwner, LookupElement> staticMembers,
+                                           Consumer<LookupElement> consumer) {
+    StaticMemberProcessor processor = completeStaticMembers(parameters);
+    processor.processMembersOfRegisteredClasses(matcher, (member, psiClass) -> {
+      if (member instanceof GrAccessorMethod) {
+        member = ((GrAccessorMethod)member).getProperty();
+      }
+      member = CompletionUtilCore.getOriginalOrSelf(member);
+      if (staticMembers.containsKey(member)) {
+        return;
+      }
+      String name = member.getName();
+      if (name == null || !matcher.prefixMatches(name)) {
+        staticMembers.remove(member);
+        return;
+      }
+      JavaGlobalMemberLookupElement element = createGlobalMemberElement(member, psiClass, true);
+      staticMembers.put(member, element);
+      consumer.accept(element);
+    });
+    if (parameters.getInvocationCount() >= 2 && StringUtil.isNotEmpty(matcher.getPrefix())) {
+      return () -> processor.processStaticMethodsGlobally(matcher, element -> {
+        PsiMember member = (PsiMember)element.getObject();
         if (member instanceof GrAccessorMethod) {
           member = ((GrAccessorMethod)member).getProperty();
         }
@@ -321,44 +333,15 @@ public class GrMainCompletionProvider implements CompletionProvider {
         if (staticMembers.containsKey(member)) {
           return;
         }
-        String name = member.getName();
-        if (name == null || !matcher.prefixMatches(name)) {
-          staticMembers.remove(member);
-          return;
-        }
-        JavaGlobalMemberLookupElement element = createGlobalMemberElement(member, psiClass, true);
         staticMembers.put(member, element);
         consumer.accept(element);
-      }
-    });
-    if (parameters.getInvocationCount() >= 2 && StringUtil.isNotEmpty(matcher.getPrefix())) {
-      return new Runnable() {
-        @Override
-        public void run() {
-          processor.processStaticMethodsGlobally(matcher, new Consumer<LookupElement>() {
-            @Override
-            public void accept(LookupElement element) {
-              PsiMember member = (PsiMember)element.getObject();
-              if (member instanceof GrAccessorMethod) {
-                member = ((GrAccessorMethod)member).getProperty();
-              }
-              member = CompletionUtilCore.getOriginalOrSelf(member);
-              if (staticMembers.containsKey(member)) {
-                return;
-              }
-              staticMembers.put(member, element);
-              consumer.accept(element);
-            }
-          });
-        }
-      };
+      });
     }
     return EmptyRunnable.INSTANCE;
   }
 
   private static void showInfo() {
-    CompletionService.getCompletionService()
-										 .setAdvertisementText(GroovyBundle.message("invoke.completion.second.time.to.show.skipped.methods"));
+    CompletionService.getCompletionService().setAdvertisementText(GroovyLocalize.invokeCompletionSecondTimeToShowSkippedMethods().get());
   }
 
   private static boolean checkForIterator(PsiMethod method) {
@@ -407,6 +390,7 @@ public class GrMainCompletionProvider implements CompletionProvider {
     return 0;
   }
 
+  @RequiredReadAction
   static StaticMemberProcessor completeStaticMembers(CompletionParameters parameters) {
     final PsiElement position = parameters.getPosition();
     final PsiElement originalPosition = parameters.getOriginalPosition();
@@ -477,6 +461,7 @@ public class GrMainCompletionProvider implements CompletionProvider {
   }
 
   @Override
+  @RequiredReadAction
   public void addCompletions(@Nonnull CompletionParameters parameters,
                              ProcessingContext context,
                              @Nonnull CompletionResultSet result) {
@@ -514,7 +499,7 @@ public class GrMainCompletionProvider implements CompletionProvider {
     }
 
     Runnable addSlowVariants =
-      completeReference(parameters, reference, inheritors, result.getPrefixMatcher(), lookupElement -> result.addElement(lookupElement));
+      completeReference(parameters, reference, inheritors, result.getPrefixMatcher(), result::addElement);
 
     if (reference.getQualifier() == null) {
       if (!GroovySmartCompletionContributor.AFTER_NEW.accepts(position)) {

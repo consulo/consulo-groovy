@@ -22,101 +22,73 @@ import com.intellij.java.language.psi.PsiType;
 import consulo.language.pattern.ElementPattern;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.ProcessingContext;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.Pair;
-import java.util.function.Predicate;
 import org.jetbrains.plugins.groovy.dsl.GroovyClassDescriptor;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.ClassUtil;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.TypesUtil;
 
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * @author peter
  */
-public class ClassContextFilter implements ContextFilter
-{
-	private final Predicate<Pair<PsiType, PsiFile>> myPattern;
+public class ClassContextFilter implements ContextFilter {
+    private final Predicate<Pair<PsiType, PsiFile>> myPattern;
 
-	public ClassContextFilter(Predicate<Pair<PsiType, PsiFile>> pattern)
-	{
-		myPattern = pattern;
-	}
+    public ClassContextFilter(Predicate<Pair<PsiType, PsiFile>> pattern) {
+        myPattern = pattern;
+    }
 
-	@Override
-	public boolean isApplicable(GroovyClassDescriptor descriptor, ProcessingContext ctx)
-	{
-		PsiFile place = descriptor.getPlaceFile();
-		return myPattern.test(Pair.create(ClassUtil.findPsiType(descriptor, ctx), place));
-	}
+    @Override
+    public boolean isApplicable(GroovyClassDescriptor descriptor, ProcessingContext ctx) {
+        PsiFile place = descriptor.getPlaceFile();
+        return myPattern.test(Pair.create(ClassUtil.findPsiType(descriptor, ctx), place));
+    }
 
-	public static ClassContextFilter fromClassPattern(final ElementPattern pattern)
-	{
-		return new ClassContextFilter(new Predicate<Pair<PsiType, PsiFile>>()
-		{
-			@Override
-			public boolean test(Pair<PsiType, PsiFile> pair)
-			{
-				PsiType type = pair.first;
-				return type instanceof PsiClassType ? pattern.accepts(((PsiClassType) type).resolve()) : false;
-			}
-		});
-	}
+    public static ClassContextFilter fromClassPattern(ElementPattern pattern) {
+        return new ClassContextFilter(pair -> pair.first instanceof PsiClassType classType && pattern.accepts(classType.resolve()));
+    }
 
-	public static ClassContextFilter subtypeOf(final String typeText)
-	{
-		return new ClassContextFilter(new Predicate<Pair<PsiType, PsiFile>>()
-		{
-			@Override
-			public boolean test(Pair<PsiType, PsiFile> p)
-			{
-				return isSubtype(p.first, p.second, typeText);
-			}
-		});
-	}
+    public static ClassContextFilter subtypeOf(String typeText) {
+        return new ClassContextFilter(p -> isSubtype(p.first, p.second, typeText));
+    }
 
-	public static boolean isSubtype(PsiType checked, PsiFile placeFile, String typeText)
-	{
-		boolean isClassType = checked instanceof PsiClassType;
-		if(isClassType)
-		{
-			PsiClass psiClass = ((PsiClassType) checked).resolve();
-			if(psiClass != null)
-			{
-				int i = typeText.indexOf("<");
-				String rawName = i > 0 ? typeText.substring(0, i) : typeText;
-				if(!ClassUtil.getSuperClassesWithCache(psiClass).containsKey(rawName))
-				{
-					return false;
-				}
-			}
-		}
+    public static boolean isSubtype(PsiType checked, PsiFile placeFile, String typeText) {
+        boolean isClassType = checked instanceof PsiClassType;
+        if (isClassType) {
+            PsiClass psiClass = ((PsiClassType) checked).resolve();
+            if (psiClass != null) {
+                int i = typeText.indexOf("<");
+                String rawName = i > 0 ? typeText.substring(0, i) : typeText;
+                if (!ClassUtil.getSuperClassesWithCache(psiClass).containsKey(rawName)) {
+                    return false;
+                }
+            }
+        }
 
-		PsiType myType = getCachedType(typeText, placeFile);
-		if(checked == PsiType.NULL)
-		{
-			return myType == PsiType.NULL;
-		}
-		return TypesUtil.isAssignableByMethodCallConversion(myType, checked, placeFile);
-	}
+        PsiType myType = getCachedType(typeText, placeFile);
+        if (checked == PsiType.NULL) {
+            return myType == PsiType.NULL;
+        }
+        return TypesUtil.isAssignableByMethodCallConversion(myType, checked, placeFile);
+    }
 
-	private static final Key<Map<String, PsiType>> CACHED_TYPES = Key.create("Cached types");
+    private static final Key<Map<String, PsiType>> CACHED_TYPES = Key.create("Cached types");
 
-	public static PsiType getCachedType(String typeText, PsiFile context)
-	{
-		Map<String, PsiType> map = context.getUserData(CACHED_TYPES);
-		if(map == null)
-		{
-			map = ContainerUtil.newConcurrentMap();
-			context.putUserData(CACHED_TYPES, map);
-		}
-		PsiType type = map.get(typeText);
-		if(type == null || !type.isValid())
-		{
-			type = JavaPsiFacade.getElementFactory(context.getProject()).createTypeFromText(typeText, context);
-			map.put(typeText, type);
-		}
-		return type;
-	}
+    public static PsiType getCachedType(String typeText, PsiFile context) {
+        Map<String, PsiType> map = context.getUserData(CACHED_TYPES);
+        if (map == null) {
+            map = Maps.newConcurrentHashMap();
+            context.putUserData(CACHED_TYPES, map);
+        }
+        PsiType type = map.get(typeText);
+        if (type == null || !type.isValid()) {
+            type = JavaPsiFacade.getElementFactory(context.getProject()).createTypeFromText(typeText, context);
+            map.put(typeText, type);
+        }
+        return type;
+    }
 }

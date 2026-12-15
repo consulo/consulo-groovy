@@ -41,6 +41,7 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.VirtualFile;
@@ -86,6 +87,7 @@ import org.jetbrains.plugins.groovy.util.LightCacheKey;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * @author Max Medvedev
@@ -197,6 +199,7 @@ public class GrUnresolvedAccessChecker {
         return null;
     }
 
+    @RequiredReadAction
     private static boolean hasEnclosingInstanceInArgList(@Nonnull GrArgumentList list, @Nonnull PsiClass enclosingClass) {
         if (PsiImplUtil.hasNamedArguments(list)) {
             return false;
@@ -323,6 +326,7 @@ public class GrUnresolvedAccessChecker {
         return false;
     }
 
+    @RequiredReadAction
     private static boolean areGroovyObjectMethodsOverridden(GrReferenceExpression ref) {
         PsiMethod patternMethod = findPatternMethod(ref);
         if (patternMethod == null) {
@@ -349,7 +353,7 @@ public class GrUnresolvedAccessChecker {
 
         Map<String, Boolean> cached = GROOVY_OBJECT_METHODS_CACHE.getCachedValue(container);
         if (cached == null) {
-            GROOVY_OBJECT_METHODS_CACHE.putCachedValue(container, cached = ContainerUtil.newConcurrentMap());
+            GROOVY_OBJECT_METHODS_CACHE.putCachedValue(container, cached = Maps.newConcurrentHashMap());
         }
 
         Boolean cachedResult = cached.get(name);
@@ -425,25 +429,27 @@ public class GrUnresolvedAccessChecker {
         return patternMethods[0];
     }
 
+    @RequiredReadAction
     private static boolean isResolvedStaticImport(GrCodeReferenceElement refElement) {
         return refElement.getParent() instanceof GrImportStatement importStmt
             && importStmt.isStatic()
             && refElement.multiResolve(false).length > 0;
     }
 
+    @RequiredReadAction
     private static boolean isStaticOk(GroovyResolveResult resolveResult) {
         if (resolveResult.isStaticsOK()) {
             return true;
         }
 
-        PsiElement resolved = resolveResult.getElement();
-        LOG.assertTrue(resolved != null);
+        PsiElement resolved = Objects.requireNonNull(resolveResult.getElement());
         LOG.assertTrue(resolved instanceof PsiModifierListOwner, resolved + " : " + resolved.getText());
 
         return ((PsiModifierListOwner) resolved).hasModifierProperty(PsiModifier.STATIC);
     }
 
     @Nonnull
+    @RequiredReadAction
     private static GroovyResolveResult getBestResolveResult(GrReferenceExpression ref) {
         GroovyResolveResult[] results = ref.multiResolve(false);
         if (results.length == 0) {
@@ -599,6 +605,7 @@ public class GrUnresolvedAccessChecker {
         }
     }
 
+    @RequiredReadAction
     private static void registerAddImportFixes(
         GrReferenceElement refElement,
         @Nonnull HighlightInfo.Builder builder,
@@ -622,6 +629,7 @@ public class GrUnresolvedAccessChecker {
             .register();
     }
 
+    @RequiredReadAction
     private static void registerCreateClassByTypeFix(
         @Nonnull GrReferenceElement refElement,
         @Nonnull HighlightInfo.Builder builder,
@@ -678,6 +686,7 @@ public class GrUnresolvedAccessChecker {
         }
     }
 
+    @RequiredReadAction
     private static boolean resolvesToGroovy(PsiElement qualifier) {
         if (qualifier instanceof GrReferenceElement refElem) {
             return refElem.resolve() instanceof GroovyPsiElement;
@@ -706,6 +715,7 @@ public class GrUnresolvedAccessChecker {
         return parent instanceof GrExtendsClause && !(parent.getParent() instanceof GrInterfaceDefinition);
     }
 
+    @RequiredReadAction
     private static boolean shouldHighlightAsUnresolved(@Nonnull GrReferenceExpression referenceExpression) {
         if (GrHighlightUtil.isDeclarationAssignment(referenceExpression)) {
             return false;
@@ -737,6 +747,7 @@ public class GrUnresolvedAccessChecker {
         return !hasDeclarations;
     }
 
+    @RequiredReadAction
     private static boolean isRefToPackage(GrExpression expr) {
         return expr instanceof GrReferenceExpression refExpr && refExpr.resolve() instanceof PsiPackage;
     }

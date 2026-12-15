@@ -17,6 +17,7 @@ package org.jetbrains.plugins.groovy.impl.inject;
 
 import com.intellij.java.language.psi.JavaPsiFacade;
 import com.intellij.java.language.psi.PsiType;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.util.CachedValue;
 import consulo.application.util.CachedValueProvider;
@@ -77,53 +78,47 @@ public class PatternEditorContextMembersProvider extends NonCodeMembersContribut
     }
   }
 
-  private static CachedValueProvider<List<PsiElement>> createPatternProvider(final BaseInjection injection, final PsiFile file) {
-    return new CachedValueProvider<List<PsiElement>>() {
-      @Override
-      public Result<List<PsiElement>> compute() {
-        return new Result<List<PsiElement>>(Collections.<PsiElement>singletonList(getRootByClasses(InjectorUtils.getPatternClasses(injection
-                                                                                                                                     .getSupportId()),
-                                                                                                   file.getProject())),
-                                            ArrayUtil.EMPTY_OBJECT_ARRAY);
-      }
-    };
+  private static CachedValueProvider<List<PsiElement>> createPatternProvider(BaseInjection injection, PsiFile file) {
+    return () -> new CachedValueProvider.Result<>(
+      Collections.<PsiElement>singletonList(getRootByClasses(
+        InjectorUtils.getPatternClasses(injection.getSupportId()), file.getProject()
+      )),
+      ArrayUtil.EMPTY_OBJECT_ARRAY
+    );
   }
 
   private static PsiFile getRootByClasses(Class[] classes, Project project) {
     String text = PatternCompilerFactory.getFactory().getPatternCompiler(classes).dumpContextDeclarations();
-    return PsiFileFactory.getInstance(project).createFileFromText("context.groovy", GroovyFileType.GROOVY_FILE_TYPE, text);
+    return PsiFileFactory.getInstance(project).createFileFromText("context.groovy", GroovyFileType.INSTANCE, text);
   }
 
   @Nullable
-  private static CachedValueProvider<List<PsiElement>> createDevProvider(final PsiFile file) {
+  @RequiredReadAction
+  private static CachedValueProvider<List<PsiElement>> createDevProvider(PsiFile file) {
     XmlTag tag = getTagByInjectedFile(file);
     XmlTag parentTag = tag == null ? null : tag.getParentTag();
     String parentTagName = parentTag == null ? null : parentTag.getName();
     String name = tag == null ? null : tag.getName();
     if ("place".equals(name) && "injection".equals(parentTagName) && parentTag != null) {
-      return new CachedValueProvider<List<PsiElement>>() {
-        @Override
-        public Result<List<PsiElement>> compute() {
-          XmlTag tag = getTagByInjectedFile(file);
-          XmlTag parentTag = tag == null ? null : tag.getParentTag();
-          if (parentTag == null) {
-            return Result.create(Collections.<PsiElement>emptyList(), file);
-          }
-          return new Result<List<PsiElement>>(getRootsByClassNames(file, parentTag.getAttributeValue("injector-id")),
-                                              parentTag.getContainingFile());
+      return () -> {
+        XmlTag tag1 = getTagByInjectedFile(file);
+        XmlTag parentTag1 = tag1 == null ? null : tag1.getParentTag();
+        if (parentTag1 == null) {
+          return CachedValueProvider.Result.create(Collections.<PsiElement>emptyList(), file);
         }
+        return new CachedValueProvider.Result<>(
+            getRootsByClassNames(file, parentTag1.getAttributeValue("injector-id")),
+            parentTag1.getContainingFile()
+        );
       };
     }
     else if ("pattern".equals(name) && parentTag != null) {
-      return new CachedValueProvider<List<PsiElement>>() {
-        @Override
-        public Result<List<PsiElement>> compute() {
-          XmlTag tag = getTagByInjectedFile(file);
-          if (tag == null) {
-            return Result.create(Collections.<PsiElement>emptyList(), file);
-          }
-          return new Result<List<PsiElement>>(getRootsByClassNames(file, tag.getAttributeValue("type")), tag.getContainingFile());
+      return () -> {
+        XmlTag tag12 = getTagByInjectedFile(file);
+        if (tag12 == null) {
+          return CachedValueProvider.Result.create(Collections.<PsiElement>emptyList(), file);
         }
+        return new CachedValueProvider.Result<>(getRootsByClassNames(file, tag12.getAttributeValue("type")), tag12.getContainingFile());
       };
     }
     else {
@@ -132,10 +127,10 @@ public class PatternEditorContextMembersProvider extends NonCodeMembersContribut
   }
 
   @Nullable
+  @RequiredReadAction
   private static XmlTag getTagByInjectedFile(PsiFile file) {
     SmartPsiElementPointer pointer = file.getUserData(FileContextUtil.INJECTED_IN_ELEMENT);
-    PsiElement element = pointer == null ? null : pointer.getElement();
-    return element instanceof XmlText ? ((XmlText)element).getParentTag() : null;
+    return pointer != null && pointer.getElement() instanceof XmlText xmlText ? xmlText.getParentTag() : null;
   }
 
   private static List<PsiElement> getRootsByClassNames(PsiFile file, String type) {
@@ -159,14 +154,17 @@ public class PatternEditorContextMembersProvider extends NonCodeMembersContribut
 //        }
 //      };
 //      final StringSearcher searcher = new StringSearcher("patternClass", true, true);
-//      CacheManager.getInstance(beanClass.getProject()).processFilesWithWord(new Processor<PsiFile>() {
-//        @Override
-//        public boolean process(PsiFile psiFile) {
-//          LowLevelSearchUtil.processElementsContainingWordInElement(occurenceProcessor, psiFile, searcher, true,
-//                                                                    new EmptyProgressIndicator());
+//      CacheManager.getInstance(beanClass.getProject()).processFilesWithWord(
+//        psiFile -> {
+//          LowLevelSearchUtil
+//            .processElementsContainingWordInElement(occurenceProcessor, psiFile, searcher, true, new EmptyProgressIndicator());
 //          return true;
-//        }
-//      }, searcher.getPattern(), UsageSearchContext.IN_FOREIGN_LANGUAGES, scope, searcher.isCaseSensitive());
+//        },
+//        searcher.getPattern(),
+//        UsageSearchContext.IN_FOREIGN_LANGUAGES,
+//        scope,
+//        searcher.isCaseSensitive()
+//      );
 //    }
     Class[] classes = PatternCompilerFactory.getFactory().getPatternClasses(type);
     if (classes.length != 0) {
@@ -174,5 +172,4 @@ public class PatternEditorContextMembersProvider extends NonCodeMembersContribut
     }
     return roots;
   }
-
 }

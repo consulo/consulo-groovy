@@ -17,8 +17,9 @@ package org.jetbrains.plugins.groovy.dsl;
 
 import consulo.util.dataholder.Key;
 import consulo.util.lang.StringUtil;
-import java.util.function.Predicate;
 import consulo.virtualFileSystem.VirtualFile;
+
+import java.util.function.Predicate;
 
 public class GdslUtil {
   public static final Key<GroovyClassDescriptor> INITIAL_CONTEXT = Key.create("gdsl.initialContext");

@@ -21,6 +21,7 @@ import com.intellij.java.debugger.impl.EditorTextProvider;
 import com.intellij.java.debugger.impl.engine.evaluation.TextWithImportsImpl;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiEnumConstant;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.document.util.TextRange;
 import consulo.language.Language;
@@ -41,60 +42,58 @@ import jakarta.annotation.Nullable;
  */
 @ExtensionImpl
 public class GroovyEditorTextProvider implements EditorTextProvider {
-  @Override
-  public TextWithImports getEditorText(PsiElement elementAtCaret) {
-    String result = "";
-    PsiElement element = findExpressionInner(elementAtCaret, true);
-    if (element != null) {
-      if (element instanceof GrReferenceExpression) {
-        GrReferenceExpression reference = (GrReferenceExpression)element;
-        if (reference.getQualifier() == null) {
-          PsiElement resolved = reference.resolve();
-          if (resolved instanceof PsiEnumConstant) {
-            PsiEnumConstant enumConstant = (PsiEnumConstant)resolved;
-            PsiClass enumClass = enumConstant.getContainingClass();
-            if (enumClass != null) {
-              result = enumClass.getName() + "." + enumConstant.getName();
+    @Override
+    @RequiredReadAction
+    public TextWithImports getEditorText(PsiElement elementAtCaret) {
+        String result = "";
+        PsiElement element = findExpressionInner(elementAtCaret, true);
+        if (element != null) {
+            if (element instanceof GrReferenceExpression reference
+                && reference.getQualifier() == null
+                && reference.resolve() instanceof PsiEnumConstant enumConstant) {
+                PsiClass enumClass = enumConstant.getContainingClass();
+                if (enumClass != null) {
+                    result = enumClass.getName() + "." + enumConstant.getName();
+                }
             }
-          }
+            if (result.length() == 0) {
+                result = element.getText();
+            }
         }
-      }
-      if (result.length() == 0) {
-        result = element.getText();
-      }
-    }
-    return new TextWithImportsImpl(CodeFragmentKind.EXPRESSION, result);
-  }
-
-  @Nullable
-  private static PsiElement findExpressionInner(PsiElement element, boolean allowMethodCalls) {
-    PsiElement parent = element.getParent();
-    if (parent instanceof GrVariable && element == ((GrVariable)parent).getNameIdentifierGroovy()) {
-      return element;
-    }
-    else if (parent instanceof GrReferenceExpression) {
-      PsiElement pparent = parent.getParent();
-      if (pparent instanceof GrCall) {
-        parent = pparent;
-      }
-      if (allowMethodCalls || !GroovyRefactoringUtil.hasSideEffect((GroovyPsiElement)parent)) {
-        return parent;
-      }
+        return new TextWithImportsImpl(CodeFragmentKind.EXPRESSION, result);
     }
 
-    return null;
-  }
+    @Nullable
+    private static PsiElement findExpressionInner(PsiElement element, boolean allowMethodCalls) {
+        PsiElement parent = element.getParent();
+        if (parent instanceof GrVariable variable && element == variable.getNameIdentifierGroovy()) {
+            return element;
+        }
+        else if (parent instanceof GrReferenceExpression) {
+            if (parent.getParent() instanceof GrCall call) {
+                parent = call;
+            }
+            if (allowMethodCalls || !GroovyRefactoringUtil.hasSideEffect((GroovyPsiElement) parent)) {
+                return parent;
+            }
+        }
 
-  @Override
-  public Pair<PsiElement, TextRange> findExpression(PsiElement element, boolean allowMethodCalls) {
-    PsiElement expression = findExpressionInner(element, allowMethodCalls);
-    if (expression == null) return null;
-    return new Pair<PsiElement, TextRange>(expression, expression.getTextRange());
-  }
+        return null;
+    }
 
-  @Nonnull
-  @Override
-  public Language getLanguage() {
-    return GroovyLanguage.INSTANCE;
-  }
+    @Override
+    @RequiredReadAction
+    public Pair<PsiElement, TextRange> findExpression(PsiElement element, boolean allowMethodCalls) {
+        PsiElement expression = findExpressionInner(element, allowMethodCalls);
+        if (expression == null) {
+            return null;
+        }
+        return Pair.create(expression, expression.getTextRange());
+    }
+
+    @Nonnull
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
 }

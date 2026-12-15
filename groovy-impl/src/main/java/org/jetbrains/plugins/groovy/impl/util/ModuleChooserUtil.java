@@ -15,8 +15,6 @@
  */
 package org.jetbrains.plugins.groovy.impl.util;
 
-import consulo.project.ProjectPropertiesComponent;
-
 import com.intellij.java.language.projectRoots.JavaSdkType;
 import consulo.application.AllIcons;
 import consulo.content.bundle.Sdk;
@@ -26,21 +24,21 @@ import consulo.language.util.ModuleUtilCore;
 import consulo.module.Module;
 import consulo.module.ModulesAlphaComparator;
 import consulo.project.Project;
+import consulo.project.ProjectPropertiesComponent;
 import consulo.ui.ex.popup.BaseListPopupStep;
 import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.ListPopup;
 import consulo.ui.ex.popup.PopupStep;
 import consulo.util.collection.ContainerUtil;
-import java.util.function.Predicate;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 public class ModuleChooserUtil {
-
     private static final String GROOVY_LAST_MODULE = "Groovy.Last.Module.Chosen";
 
     public static void selectModule(@Nonnull Project project, Collection<Module> suitableModules, Function<Module, String> versionProvider, Consumer<Module> callback) {
@@ -92,7 +90,7 @@ public class ModuleChooserUtil {
             }
         };
 
-        final String lastModuleName = ProjectPropertiesComponent.getInstance(project).getValue(GROOVY_LAST_MODULE);
+        String lastModuleName = ProjectPropertiesComponent.getInstance(project).getValue(GROOVY_LAST_MODULE);
         if (lastModuleName != null) {
             int defaultOption = ContainerUtil.indexOf(modules, module -> module.getName().equals(lastModuleName));
             if (defaultOption >= 0) {

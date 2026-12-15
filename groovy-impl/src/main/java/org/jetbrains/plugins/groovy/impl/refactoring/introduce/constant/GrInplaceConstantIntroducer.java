@@ -18,6 +18,7 @@ package org.jetbrains.plugins.groovy.impl.refactoring.introduce.constant;
 import com.intellij.java.impl.refactoring.JavaRefactoringSettings;
 import com.intellij.java.language.psi.*;
 import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.language.editor.refactoring.introduce.inplace.OccurrencesChooser;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.psi.PsiElement;
@@ -39,15 +40,18 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import javax.swing.*;
 import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Created by Max Medvedev on 8/29/13
+ * @author Max Medvedev
+ * @since 2013-08-29
  */
 public class GrInplaceConstantIntroducer extends GrAbstractInplaceIntroducer<GrIntroduceConstantSettings> {
   private final GrInplaceIntroduceConstantPanel myPanel;
   private final GrIntroduceContext myContext;
   private final String[] mySuggestedNames;
 
+  @RequiredReadAction
   public GrInplaceConstantIntroducer(GrIntroduceContext context, OccurrencesChooser.ReplaceChoice choice) {
     super(RefactoringLocalize.introduceConstantTitle().get(), choice, context);
 
@@ -57,7 +61,8 @@ public class GrInplaceConstantIntroducer extends GrAbstractInplaceIntroducer<GrI
 
     GrVariable localVar = GrIntroduceHandlerBase.resolveLocalVar(context);
     if (localVar != null) {
-      ArrayList<String> result = ContainerUtil.newArrayList(localVar.getName());
+      List<String> result = new ArrayList<>();
+      result.add(localVar.getName());
 
       GrExpression initializer = localVar.getInitializerGroovy();
       if (initializer != null) {
@@ -92,10 +97,10 @@ public class GrInplaceConstantIntroducer extends GrAbstractInplaceIntroducer<GrI
 
   @Override
   protected void saveSettings(@Nonnull GrVariable variable) {
-
   }
 
   @Override
+  @RequiredWriteAction
   protected GrVariable runRefactoring(GrIntroduceContext context,
                                       GrIntroduceConstantSettings settings,
                                       boolean processUsages) {
@@ -104,9 +109,8 @@ public class GrInplaceConstantIntroducer extends GrAbstractInplaceIntroducer<GrI
     }
     else {
       PsiElement scope = context.getScope();
-      return new GrIntroduceConstantProcessor(context, settings).addDeclaration(scope instanceof GroovyFileBase
-                                                                                  ? ((GroovyFileBase)scope).getScriptClass() : (PsiClass)scope)
-                                                                .getVariables()[0];
+      return new GrIntroduceConstantProcessor(context, settings)
+        .addDeclaration(scope instanceof GroovyFileBase fileBase ? fileBase.getScriptClass() : (PsiClass)scope).getVariables()[0];
     }
   }
 
@@ -194,8 +198,7 @@ public class GrInplaceConstantIntroducer extends GrAbstractInplaceIntroducer<GrI
   @Override
   @RequiredUIAccess
   protected boolean performRefactoring() {
-    JavaRefactoringSettings.getInstance().INTRODUCE_CONSTANT_MOVE_TO_ANOTHER_CLASS = myPanel
-      .isMoveToAnotherClass();
+    JavaRefactoringSettings.getInstance().INTRODUCE_CONSTANT_MOVE_TO_ANOTHER_CLASS = myPanel.isMoveToAnotherClass();
     if (myPanel.isMoveToAnotherClass()) {
       try {
         myEditor.putUserData(INTRODUCE_RESTART, true);

@@ -23,11 +23,9 @@ import consulo.project.Project;
 import consulo.project.content.library.ProjectLibraryTable;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
-import java.util.function.Predicate;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
-import org.jetbrains.annotations.NonNls;
 import org.jetbrains.plugins.groovy.util.GroovyUtils;
 import org.jetbrains.plugins.groovy.util.LibrariesUtil;
 
@@ -36,6 +34,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -47,15 +46,14 @@ import java.util.regex.Pattern;
  * @author ilyas
  */
 public abstract class AbstractConfigUtils {
-
   // SDK-dependent entities
-  @NonNls protected String STARTER_SCRIPT_FILE_NAME;
+  protected String STARTER_SCRIPT_FILE_NAME;
 
-  private final Predicate<Library> LIB_SEARCH_CONDITION = library -> isSDKLibrary(library);
+  private final Predicate<Library> LIB_SEARCH_CONDITION = this::isSDKLibrary;
 
   // Common entities
-  @NonNls public static final String UNDEFINED_VERSION = "undefined";
-  @NonNls public static final String MANIFEST_PATH = "META-INF/MANIFEST.MF";
+  public static final String UNDEFINED_VERSION = "undefined";
+  public static final String MANIFEST_PATH = "META-INF/MANIFEST.MF";
 
 
   /**
@@ -145,7 +143,7 @@ public abstract class AbstractConfigUtils {
   }
 
   public Library[] getAllUsedSDKLibraries(Project project) {
-    List<Library> libraries = new ArrayList<Library>();
+    List<Library> libraries = new ArrayList<>();
     for (Module module : ModuleManager.getInstance(project).getModules()) {
       libraries.addAll(Arrays.asList(getSDKLibrariesByModule(module)));
     }

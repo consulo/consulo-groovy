@@ -20,7 +20,6 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.component.extension.ExtensionPointName;
 import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -28,7 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Created by Max Medvedev on 28/02/14
+ * @author Max Medvedev
+ * @since 2014-02-28
  */
 @ExtensionAPI(ComponentScope.APPLICATION)
 public abstract class SignatureHintProcessor {
@@ -44,13 +44,10 @@ public abstract class SignatureHintProcessor {
     }
     else if (options instanceof PsiArrayInitializerMemberValue) {
       PsiAnnotationMemberValue[] initializers = ((PsiArrayInitializerMemberValue)options).getInitializers();
-      ArrayList<String> result = ContainerUtil.newArrayList();
+      ArrayList<String> result = new ArrayList<>();
       for (PsiAnnotationMemberValue initializer : initializers) {
-        if (initializer instanceof PsiLiteral) {
-          Object value = ((PsiLiteral)initializer).getValue();
-          if (value instanceof String) {
-            result.add((String)value);
-          }
+        if (initializer instanceof PsiLiteral literal && literal.getValue() instanceof String s) {
+          result.add(s);
         }
       }
 

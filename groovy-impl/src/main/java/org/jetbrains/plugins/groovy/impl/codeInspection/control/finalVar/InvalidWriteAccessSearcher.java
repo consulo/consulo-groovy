@@ -15,7 +15,7 @@
  */
 package org.jetbrains.plugins.groovy.impl.codeInspection.control.finalVar;
 
-import consulo.util.collection.ContainerUtil;
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariable;
 import org.jetbrains.plugins.groovy.lang.psi.controlFlow.Instruction;
@@ -24,111 +24,113 @@ import org.jetbrains.plugins.groovy.lang.psi.dataFlow.DFAEngine;
 import org.jetbrains.plugins.groovy.lang.psi.dataFlow.DfaInstance;
 import org.jetbrains.plugins.groovy.lang.psi.dataFlow.Semilattice;
 
-import jakarta.annotation.Nonnull;
-
 import java.util.*;
 
 /**
  * @author Max Medvedev
  */
 public class InvalidWriteAccessSearcher {
-  @Nullable
-  public static List<ReadWriteVariableInstruction> findInvalidWriteAccess(@Nonnull Instruction[] flow,
-                                                                          @Nonnull Map<String, GrVariable> variables,
-                                                                          @Nonnull Set<GrVariable> alreadyInitialized) {
-    DFAEngine<MyData> engine = new DFAEngine<MyData>(flow, new MyDFAInstance(), new MySemilattice());
-    ArrayList<MyData> dfaResult = engine.performDFAWithTimeout();
-    if (dfaResult == null) return null;
-
-
-    List<ReadWriteVariableInstruction> result = ContainerUtil.newArrayList();
-    for (int i = 0; i < flow.length; i++) {
-      Instruction instruction = flow[i];
-      if (instruction instanceof ReadWriteVariableInstruction && ((ReadWriteVariableInstruction)instruction).isWrite()) {
-        MyData initialized = dfaResult.get(i);
-        GrVariable var = variables.get(((ReadWriteVariableInstruction)instruction).getVariableName());
-        if (alreadyInitialized.contains(var)) {
-          if (initialized.isInitialized(((ReadWriteVariableInstruction)instruction).getVariableName())) {
-            result.add((ReadWriteVariableInstruction)instruction);
-          }
+    @Nullable
+    public static List<ReadWriteVariableInstruction> findInvalidWriteAccess(
+        @Nonnull Instruction[] flow,
+        @Nonnull Map<String, GrVariable> variables,
+        @Nonnull Set<GrVariable> alreadyInitialized
+    ) {
+        DFAEngine<MyData> engine = new DFAEngine<MyData>(flow, new MyDFAInstance(), new MySemilattice());
+        ArrayList<MyData> dfaResult = engine.performDFAWithTimeout();
+        if (dfaResult == null) {
+            return null;
         }
-        else {
-          if (initialized.isOverInitialized(((ReadWriteVariableInstruction)instruction).getVariableName())) {
-            result.add((ReadWriteVariableInstruction)instruction);
-          }
+
+
+        List<ReadWriteVariableInstruction> result = new ArrayList<>();
+        for (int i = 0; i < flow.length; i++) {
+            Instruction instruction = flow[i];
+            if (instruction instanceof ReadWriteVariableInstruction rwVarInsn && rwVarInsn.isWrite()) {
+                MyData initialized = dfaResult.get(i);
+                GrVariable var = variables.get(rwVarInsn.getVariableName());
+                if (alreadyInitialized.contains(var)) {
+                    if (initialized.isInitialized(rwVarInsn.getVariableName())) {
+                        result.add(rwVarInsn);
+                    }
+                }
+                else {
+                    if (initialized.isOverInitialized(rwVarInsn.getVariableName())) {
+                        result.add(rwVarInsn);
+                    }
+                }
+            }
         }
-      }
+
+
+        return result;
     }
 
+    private static class MyDFAInstance implements DfaInstance<MyData> {
+        @Override
+        public void fun(MyData e, Instruction instruction) {
+            if (instruction instanceof ReadWriteVariableInstruction rwVarInsn && rwVarInsn.isWrite()) {
+                e.add(rwVarInsn.getVariableName());
+            }
+        }
 
-    return result;
-  }
+        @Nonnull
+        @Override
+        public MyData initial() {
+            return new MyData();
+        }
 
-  private static class MyDFAInstance implements DfaInstance<MyData> {
-    @Override
-    public void fun(MyData e, Instruction instruction) {
-      if (instruction instanceof ReadWriteVariableInstruction && ((ReadWriteVariableInstruction)instruction).isWrite()) {
-        e.add(((ReadWriteVariableInstruction)instruction).getVariableName());
-      }
+        @Override
+        public boolean isForward() {
+            return true;
+        }
     }
 
-    @Nonnull
-    @Override
-    public MyData initial() {
-      return new MyData();
+    private static class MySemilattice implements Semilattice<MyData> {
+        @Override
+        public MyData join(ArrayList<MyData> ins) {
+            return new MyData(ins);
+        }
+
+        @Override
+        public boolean eq(MyData e1, MyData e2) {
+            return e1.equals(e2);
+        }
     }
 
-    @Override
-    public boolean isForward() {
-      return true;
-    }
-  }
+    private static class MyData {
+        private final Set<String> myInitialized = new HashSet<>();
+        private final Set<String> myOverInitialized = new HashSet<>();
 
-  private static class MySemilattice implements Semilattice<MyData> {
-    @Override
-    public MyData join(ArrayList<MyData> ins) {
-      return new MyData(ins);
-    }
+        public MyData(List<MyData> ins) {
+            for (MyData data : ins) {
+                myInitialized.addAll(data.myInitialized);
+                myOverInitialized.addAll(data.myOverInitialized);
+            }
+        }
 
-    @Override
-    public boolean eq(MyData e1, MyData e2) {
-      return e1.equals(e2);
-    }
-  }
+        public MyData() {
+        }
 
-  private static class MyData {
-    private final Set<String> myInitialized = new HashSet<>();
-    private final Set<String> myOverInitialized = new HashSet<>();
+        public void add(String var) {
+            if (!myInitialized.add(var)) {
+                myOverInitialized.add(var);
+            }
+        }
 
-    public MyData(List<MyData> ins) {
-      for (MyData data : ins) {
-        myInitialized.addAll(data.myInitialized);
-        myOverInitialized.addAll(data.myOverInitialized);
-      }
-    }
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof MyData &&
+                myInitialized.equals(((MyData) obj).myInitialized) &&
+                myOverInitialized.equals(((MyData) obj).myOverInitialized);
+        }
 
-    public MyData() {
-    }
+        public boolean isOverInitialized(String var) {
+            return myOverInitialized.contains(var);
+        }
 
-    public void add(String var) {
-      if (!myInitialized.add(var)) {
-        myOverInitialized.add(var);
-      }
+        public boolean isInitialized(String var) {
+            return myInitialized.contains(var);
+        }
     }
-
-    @Override
-    public boolean equals(Object obj) {
-      return obj instanceof MyData &&
-             myInitialized.equals(((MyData)obj).myInitialized) &&
-             myOverInitialized.equals(((MyData)obj).myOverInitialized);
-    }
-
-    public boolean isOverInitialized(String var) {
-      return myOverInitialized.contains(var);
-    }
-
-    public boolean isInitialized(String var) {
-      return myInitialized.contains(var);
-    }
-  }
 }

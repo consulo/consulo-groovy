@@ -26,7 +26,6 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.application.util.ReadActionProcessor;
 import consulo.content.scope.SearchScope;
 import consulo.document.util.TextRange;
-import consulo.language.psi.PsiAnchor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiReference;
@@ -34,7 +33,7 @@ import consulo.language.psi.search.ReferencesSearch;
 import consulo.language.psi.search.SearchRequestCollector;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.project.util.query.QueryExecutorBase;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.dataholder.Key;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -75,7 +74,14 @@ public class GroovyConstructorUsagesSearcher extends QueryExecutorBase<PsiRefere
     @Override
     @RequiredReadAction
     public void processQuery(@Nonnull MethodReferencesSearch.SearchParameters p, @Nonnull Predicate<? super PsiReference> consumer) {
-        processConstructorUsages(p.getMethod(), p.getScope(), consumer, p.getOptimizer(), true, !p.isStrictSignatureSearch());
+        processConstructorUsages(
+            p.getMethod(),
+            p.getScopeDeterminedByUser(),
+            consumer,
+            p.getOptimizer(),
+            true,
+            !p.isStrictSignatureSearch()
+        );
     }
 
     public static final Key<Set<PsiClass>> LITERALLY_CONSTRUCTED_CLASSES = Key.create("LITERALLY_CONSTRUCTED_CLASSES");
@@ -101,7 +107,7 @@ public class GroovyConstructorUsagesSearcher extends QueryExecutorBase<PsiRefere
         SearchScope onlyGroovy = GroovyScopeUtil.restrictScopeToGroovyFiles(searchScope, GroovyScopeUtil.getEffectiveScope(constructor));
         Set<PsiClass> processed = collector.getSearchSession().getUserData(LITERALLY_CONSTRUCTED_CLASSES);
         if (processed == null) {
-            collector.getSearchSession().putUserData(LITERALLY_CONSTRUCTED_CLASSES, processed = ContainerUtil.newConcurrentSet());
+            collector.getSearchSession().putUserData(LITERALLY_CONSTRUCTED_CLASSES, processed = Sets.newConcurrentHashSet());
         }
         if (!processed.add(clazz)) {
             return;
@@ -154,24 +160,16 @@ public class GroovyConstructorUsagesSearcher extends QueryExecutorBase<PsiRefere
         Predicate<GrNewExpression> newExpressionProcessor,
         LiteralConstructorSearcher literalProcessor
     ) {
-        Set<PsiAnchor> processedMethods = ContainerUtil.newConcurrentSet();
-
-        ReferencesSearch.searchOptimized(clazz, scope, true, collector, true, (ref, collector1) -> {
-            PsiElement element = ref.getElement();
-
-            if (element instanceof GrCodeReferenceElement) {
-                if (!processGroovyConstructorUsages(
-                    (GrCodeReferenceElement)element,
-                    !searchGppCalls,
-                    newExpressionProcessor,
-                    literalProcessor
-                )) {
-                    return false;
-                }
-            }
-
-            return true;
-        });
+        ReferencesSearch.searchOptimized(
+            clazz,
+            scope,
+            true,
+            collector,
+            true,
+            (ref, collector1) ->
+                !(ref.getElement() instanceof GrCodeReferenceElement codeRef)
+                    || processGroovyConstructorUsages(codeRef, !searchGppCalls, newExpressionProcessor, literalProcessor)
+        );
     }
 
     @Nullable
@@ -266,7 +264,7 @@ public class GroovyConstructorUsagesSearcher extends QueryExecutorBase<PsiRefere
             processImplicitConstructorCall(clazz, consumer, searchedConstructor);
         }
         for (PsiMethod constructor : constructors) {
-            GrOpenBlock block = ((GrMethod)constructor).getBlock();
+            GrOpenBlock block = ((GrMethod) constructor).getBlock();
             if (block != null) {
                 GrStatement[] statements = block.getStatements();
                 if (statements.length > 0 && statements[0] instanceof GrConstructorInvocation invocation) {
@@ -290,7 +288,7 @@ public class GroovyConstructorUsagesSearcher extends QueryExecutorBase<PsiRefere
         PsiMethod constructor
     ) {
         if (constructor instanceof GrMethod) {
-            GrParameter[] grParameters = (GrParameter[])constructor.getParameterList().getParameters();
+            GrParameter[] grParameters = (GrParameter[]) constructor.getParameterList().getParameters();
             if (grParameters.length > 0 && !grParameters[0].isOptional()) {
                 return;
             }

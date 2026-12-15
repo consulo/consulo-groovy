@@ -16,12 +16,13 @@
 package org.jetbrains.plugins.groovy.lang.psi.impl.synthetic;
 
 import com.intellij.java.language.psi.PsiModifier;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.RecursionManager;
-import consulo.application.util.function.Computable;
 import consulo.language.psi.util.LanguageCachedValueUtil;
 import consulo.util.collection.ContainerUtil;
-import java.util.function.Predicate;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyRecursiveElementVisitor;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotation;
@@ -32,8 +33,6 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrAc
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
 import org.jetbrains.plugins.groovy.lang.psi.util.GroovyCommonClassNames;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +42,7 @@ import java.util.List;
 public class GrScriptField extends GrLightField {
   public static final GrScriptField[] EMPTY_ARRAY = new GrScriptField[0];
 
+  @RequiredWriteAction
   private GrScriptField(@Nonnull GrVariable original, @Nonnull GroovyScriptClass scriptClass) {
     super(scriptClass, original.getName(), original.getType(), original);
 
@@ -75,16 +75,11 @@ public class GrScriptField extends GrLightField {
   }
 
   @Nonnull
-  public static GrScriptField getScriptField(@Nonnull final GrVariable original) {
+  public static GrScriptField getScriptField(@Nonnull GrVariable original) {
     GroovyScriptClass script = (GroovyScriptClass)((GroovyFile)original.getContainingFile()).getScriptClass();
     assert script != null;
 
-    GrScriptField result = ContainerUtil.find(getScriptFields(script), new Predicate<GrScriptField>() {
-      @Override
-      public boolean test(GrScriptField field) {
-        return field.getNavigationElement() == original;
-      }
-    });
+    GrScriptField result = ContainerUtil.find(getScriptFields(script), field -> field.getNavigationElement() == original);
     assert result != null;
 
     return result;
@@ -95,16 +90,17 @@ public class GrScriptField extends GrLightField {
     return LanguageCachedValueUtil.getCachedValue(script, new CachedValueProvider<GrScriptField[]>() {
       @Override
       public Result<GrScriptField[]> compute() {
-        List<GrScriptField> result = RecursionManager.doPreventingRecursion(script, true, new Computable<List<GrScriptField>>() {
-          @Override
-          public List<GrScriptField> compute() {
-            final List<GrScriptField> result = new ArrayList<GrScriptField>();
+        List<GrScriptField> result = RecursionManager.doPreventingRecursion(
+          script,
+          true,
+          () -> {
+            final List<GrScriptField> subResult = new ArrayList<>();
             script.getContainingFile().accept(new GroovyRecursiveElementVisitor() {
               @Override
               public void visitVariableDeclaration(GrVariableDeclaration element) {
                 if (element.getModifierList().findAnnotation(GroovyCommonClassNames.GROOVY_TRANSFORM_FIELD) != null) {
                   for (GrVariable variable : element.getVariables()) {
-                    result.add(new GrScriptField(variable, script));
+                    subResult.add(new GrScriptField(variable, script));
                   }
                 }
                 super.visitVariableDeclaration(element);
@@ -119,12 +115,10 @@ public class GrScriptField extends GrLightField {
               public void visitTypeDefinition(GrTypeDefinition typeDefinition) {
                 //skip type defs
               }
-
-
             });
-            return result;
+            return subResult;
           }
-        });
+        );
 
         if (result == null) {
           return Result.create(EMPTY_ARRAY, script.getContainingFile());
