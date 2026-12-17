@@ -44,9 +44,9 @@ import java.util.function.Consumer;
 public class GroovycOSProcessHandler implements ProcessListener {
   public static final String GROOVY_COMPILER_IN_OPERATION = "Groovy compiler in operation...";
   public static final String GRAPE_ROOT = "grape.root";
-  private final List<OutputItem> myCompiledItems = new ArrayList<OutputItem>();
-  private final Set<File> toRecompileFiles = new HashSet<File>();
-  private final List<CompilerMessage> compilerMessages = new ArrayList<CompilerMessage>();
+  private final List<OutputItem> myCompiledItems = new ArrayList<>();
+  private final Set<File> toRecompileFiles = new HashSet<>();
+  private final List<CompilerMessage> compilerMessages = new ArrayList<>();
   private final StringBuffer stdErr = new StringBuffer();
 
   private static final Logger LOG = Logger.getInstance("#org.jetbrains.jps.incremental.groovy.GroovycOSProcessHandler");
@@ -190,7 +190,7 @@ public class GroovycOSProcessHandler implements ProcessListener {
   }
 
   private static List<String> splitAndTrim(String compiled) {
-    return ContainerUtil.map(StringUtil.split(compiled, GroovyRtConstants.SEPARATOR), s -> s.trim());
+    return ContainerUtil.map(StringUtil.split(compiled, GroovyRtConstants.SEPARATOR), String::trim);
   }
 
   public List<OutputItem> getSuccessfullyCompiled() {
@@ -218,7 +218,7 @@ public class GroovycOSProcessHandler implements ProcessListener {
   }
 
   public List<CompilerMessage> getCompilerMessages(String moduleName) {
-    ArrayList<CompilerMessage> messages = new ArrayList<CompilerMessage>(compilerMessages);
+    List<CompilerMessage> messages = new ArrayList<>(compilerMessages);
     StringBuffer unparsedBuffer = getStdErr();
     if (unparsedBuffer.length() != 0) {
       String msg = unparsedBuffer.toString();

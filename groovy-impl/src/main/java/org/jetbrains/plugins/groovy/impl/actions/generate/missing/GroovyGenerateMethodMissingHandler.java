@@ -23,7 +23,7 @@ import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.PsiParameter;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.util.function.Computable;
+import consulo.application.WriteAction;
 import consulo.codeEditor.Editor;
 import consulo.fileTemplate.FileTemplate;
 import consulo.fileTemplate.FileTemplateManager;
@@ -138,7 +138,7 @@ public class GroovyGenerateMethodMissingHandler extends GenerateMembersHandlerBa
                 UIUtil.getQuestionIcon()
             ) == DialogWrapper.OK_EXIT_CODE) {
                 PsiMethod finalMethod = method;
-                if (!project.getApplication().runWriteAction((Computable<Boolean>) () -> {
+                if (!WriteAction.compute(() -> {
                     try {
                         finalMethod.delete();
                         return Boolean.TRUE;

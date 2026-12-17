@@ -21,12 +21,13 @@ import com.intellij.java.language.impl.psi.presentation.java.JavaPresentationUti
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.util.MethodSignature;
 import com.intellij.java.language.psi.util.MethodSignatureBackedByPsiMethod;
-import consulo.application.ApplicationManager;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.Application;
 import consulo.application.util.CachedValueProvider;
 import consulo.content.scope.SearchScope;
 import consulo.language.ast.ASTNode;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiModificationTracker;
 import consulo.language.psi.StubBasedPsiElement;
 import consulo.language.psi.resolve.PsiScopeProcessor;
@@ -36,8 +37,8 @@ import consulo.language.psi.util.LanguageCachedValueUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.navigation.ItemPresentation;
-import consulo.util.lang.ObjectUtil;
-import org.jetbrains.annotations.NonNls;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.extensions.NamedArgumentDescriptor;
 import org.jetbrains.plugins.groovy.lang.groovydoc.psi.api.GrDocComment;
 import org.jetbrains.plugins.groovy.lang.groovydoc.psi.impl.GrDocCommentUtil;
@@ -73,19 +74,13 @@ import org.jetbrains.plugins.groovy.lang.resolve.MethodTypeInferencer;
 import org.jetbrains.plugins.groovy.lang.resolve.ResolveUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.processors.ClassHint;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.function.Function;
 
 /**
  * @author ilyas
  */
 public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> implements GrMethod, StubBasedPsiElement<GrMethodStub> {
-
   private static final Logger LOG = Logger.getInstance(GrMethodBaseImpl.class);
 
   protected GrMethodBaseImpl(GrMethodStub stub, IStubElementType nodeType) {
@@ -107,23 +102,27 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
   }
 
   @Override
+  @RequiredReadAction
   public int getTextOffset() {
     return getNameIdentifierGroovy().getTextRange().getStartOffset();
   }
 
   @Override
   @Nonnull
+  @RequiredReadAction
   public PsiElement getNameIdentifierGroovy() {
     return findNotNullChildByType(TokenSets.PROPERTY_NAMES);
   }
 
   @Override
   @Nullable
+  @RequiredReadAction
   public GrOpenBlock getBlock() {
     return findChildByClass(GrOpenBlock.class);
   }
 
   @Override
+  @RequiredWriteAction
   public void setBlock(GrCodeBlock newBlock) {
     ASTNode newNode = newBlock.getNode().copyElement();
     GrOpenBlock oldBlock = getBlock();
@@ -135,12 +134,14 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
   }
 
   @Override
+  @RequiredReadAction
   public GrParameter[] getParameters() {
     return getParameterList().getParameters();
   }
 
   @Override
   @Nullable
+  @RequiredReadAction
   public GrTypeElement getReturnTypeElementGroovy() {
     GrMethodStub stub = getStub();
     if (stub != null) {
@@ -162,7 +163,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
       return null;
     }
 
-    if (!ApplicationManager.getApplication().isUnitTestMode()) {
+    if (!Application.get().isUnitTestMode()) {
       //todo uncomment when EAP is on
       //LOG.assertTrue(!ApplicationManager.getApplication().isDispatchThread()); //this is a potentially long action
     }
@@ -170,6 +171,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
   }
 
   @Override
+  @RequiredReadAction
   public boolean processDeclarations(@Nonnull PsiScopeProcessor processor,
                                      @Nonnull ResolveState state,
                                      @Nullable PsiElement lastParent,
@@ -196,7 +198,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
     return new GrMember[]{this};
   }
 
-  private static final Function<GrMethodBaseImpl, PsiType> ourTypesCalculator = new Function<GrMethodBaseImpl, PsiType>() {
+  private static final Function<GrMethodBaseImpl, PsiType> ourTypesCalculator = new Function<>() {
     private boolean hasTypeParametersToInfer(PsiClassType classType) {
       PsiClassType.ClassResolveResult resolveResult = classType.resolveGenerics();
       PsiClass aClass = resolveResult.getElement();
@@ -219,10 +221,11 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
     }
 
     @Override
+    @RequiredReadAction
     public PsiType apply(GrMethodBaseImpl method) {
       PsiType nominal = method.getNominalType();
       if (nominal != null) {
-        if (!(nominal instanceof PsiClassType && hasTypeParametersToInfer((PsiClassType)nominal))) {
+        if (!(nominal instanceof PsiClassType classType && hasTypeParametersToInfer(classType))) {
           return nominal;
         }
       }
@@ -246,6 +249,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
   @Override
   @Nullable
+  @RequiredReadAction
   public PsiType getReturnType() {
     if (isConstructor()) {
       return null;
@@ -260,6 +264,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
   }
 
   @Nullable
+  @RequiredReadAction
   private PsiType getNominalType() {
     if (PsiImplUtil.isMainMethod(this)) {
       return PsiType.VOID;
@@ -274,6 +279,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
   @Override
   @Nullable
+  @RequiredWriteAction
   public GrTypeElement setReturnType(@Nullable PsiType newReturnType) {
     GrTypeElement typeElement = getReturnTypeElementGroovy();
     if (newReturnType == null || newReturnType == PsiType.NULL) {
@@ -295,6 +301,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
     return newTypeElement;
   }
 
+  @RequiredWriteAction
   private void insertPlaceHolderToModifierList() {
     GrModifierList list = getModifierList();
     PsiImplUtil.insertPlaceHolderToModifierListAtEndIfNeeded(list);
@@ -307,12 +314,14 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
   @Override
   @Nullable
+  @RequiredReadAction
   public PsiTypeElement getReturnTypeElement() {
     return PsiImplUtil.getOrCreateTypeElement(getReturnTypeElementGroovy());
   }
 
   @Override
   @Nonnull
+  @RequiredReadAction
   public GrParameterList getParameterList() {
     GrParameterList parameterList = getStubOrPsiChild(GroovyElementTypes.PARAMETERS_LIST);
     LOG.assertTrue(parameterList != null);
@@ -321,12 +330,14 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
   @Override
   @Nonnull
+  @RequiredReadAction
   public PsiReferenceList getThrowsList() {
     return (PsiReferenceList)findNotNullChildByType(GroovyElementTypes.THROW_CLAUSE);
   }
 
   @Override
   @Nullable
+  @RequiredReadAction
   public PsiCodeBlock getBody() {
     return PsiImplUtil.getOrCreatePsiCodeBlock(getBlock());
   }
@@ -337,6 +348,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
   }
 
   @Override
+  @RequiredReadAction
   public boolean isVarArgs() {
     return PsiImplUtil.isVarArgs(getParameters());
   }
@@ -401,17 +413,20 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
   @Override
   @Nonnull
+  @RequiredReadAction
   public GrModifierList getModifierList() {
-    return ObjectUtil.assertNotNull(getStubOrPsiChild(GroovyElementTypes.MODIFIERS));
+    return Objects.requireNonNull(getStubOrPsiChild(GroovyElementTypes.MODIFIERS));
   }
 
   @Override
-  public boolean hasModifierProperty(@GrModifier.GrModifierConstant @NonNls @Nonnull String name) {
+  @RequiredReadAction
+  public boolean hasModifierProperty(@GrModifier.GrModifierConstant @Nonnull String name) {
     return getModifierList().hasModifierProperty(name);
   }
 
   @Override
   @Nonnull
+  @RequiredReadAction
   public String getName() {
     GrMethodStub stub = getStub();
     if (stub != null) {
@@ -427,7 +442,8 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
   }
 
   @Override
-  public PsiElement setName(@NonNls @Nonnull String name) throws IncorrectOperationException {
+  @RequiredWriteAction
+  public PsiElement setName(@Nonnull String name) throws IncorrectOperationException {
     PsiElement nameElement = getNameIdentifierGroovy();
 
     GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(nameElement.getProject());
@@ -449,18 +465,21 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
   }
 
   @Override
+  @RequiredReadAction
   public boolean hasTypeParameters() {
     return getTypeParameters().length > 0;
   }
 
   @Override
   @Nullable
+  @RequiredReadAction
   public GrTypeParameterList getTypeParameterList() {
     return getStubOrPsiChild(GroovyElementTypes.TYPE_PARAMETER_LIST);
   }
 
   @Override
   @Nonnull
+  @RequiredReadAction
   public GrTypeParameter[] getTypeParameters() {
     GrTypeParameterList list = getTypeParameterList();
     if (list != null) {
@@ -472,18 +491,12 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
   @Override
   public PsiClass getContainingClass() {
-    PsiElement parent = getParent();
-    if (parent instanceof GrTypeDefinitionBody) {
-      PsiElement pparent = parent.getParent();
-      if (pparent instanceof PsiClass) {
-        return (PsiClass)pparent;
-      }
+    if (getParent() instanceof GrTypeDefinitionBody typeDefBody && typeDefBody.getParent() instanceof PsiClass psiClass) {
+      return psiClass;
     }
 
-
-    PsiFile file = getContainingFile();
-    if (file instanceof GroovyFileBase) {
-      return ((GroovyFileBase)file).getScriptClass();
+    if (getContainingFile() instanceof GroovyFileBase file) {
+      return file.getScriptClass();
     }
 
     return null;
@@ -507,6 +520,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
   @Override
   @Nonnull
+  @RequiredReadAction
   public SearchScope getUseScope() {
     return com.intellij.java.language.impl.psi.impl.PsiImplUtil.getMemberUseScope(this);
   }
@@ -522,6 +536,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
 
   @Override
+  @RequiredWriteAction
   public void delete() throws IncorrectOperationException {
     PsiElement parent = getParent();
     if (parent instanceof GroovyFileImpl || parent instanceof GrTypeDefinitionBody) {
@@ -533,6 +548,7 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
 
   @Override
   @Nonnull
+  @RequiredReadAction
   public Map<String, NamedArgumentDescriptor> getNamedParameters() {
     GrMethodStub stub = getStub();
     if (stub != null) {
@@ -576,8 +592,12 @@ public abstract class GrMethodBaseImpl extends GrStubElementBase<GrMethodStub> i
   @Nonnull
   @Override
   public GrReflectedMethod[] getReflectedMethods() {
-    return LanguageCachedValueUtil.getCachedValue(this,
-                                                  () -> CachedValueProvider.Result.create(GrReflectedMethodImpl.createReflectedMethods(
-                                                    GrMethodBaseImpl.this), PsiModificationTracker.MODIFICATION_COUNT));
+    return LanguageCachedValueUtil.getCachedValue(
+      this,
+      () -> CachedValueProvider.Result.create(
+        GrReflectedMethodImpl.createReflectedMethods(GrMethodBaseImpl.this),
+        PsiModificationTracker.MODIFICATION_COUNT
+      )
+    );
   }
 }

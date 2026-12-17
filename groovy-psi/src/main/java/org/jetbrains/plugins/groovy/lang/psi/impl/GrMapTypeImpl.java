@@ -22,102 +22,102 @@ import com.intellij.java.language.psi.PsiType;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.util.lang.Couple;
 import jakarta.annotation.Nonnull;
-
 import jakarta.annotation.Nullable;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Set;
+
+import java.util.*;
 
 /**
- * Created by Max Medvedev on 07/04/14
+ * @author Max Medvedev
+ * @since 2014-07-04
  */
 public class GrMapTypeImpl extends GrMapType {
-  private final LinkedHashMap<String, PsiType> myStringEntries;
-  private final List<Couple<PsiType>> myOtherEntries;
+    private final SequencedMap<String, PsiType> myStringEntries;
+    private final List<Couple<PsiType>> myOtherEntries;
 
-  GrMapTypeImpl(JavaPsiFacade facade,
-                GlobalSearchScope scope,
-                LinkedHashMap<String, PsiType> stringEntries,
-                List<Couple<PsiType>> otherEntries,
-                LanguageLevel languageLevel) {
-    super(facade, scope, languageLevel);
-    myStringEntries = stringEntries;
-    myOtherEntries = otherEntries;
-  }
-
-  @Override
-  @Nullable
-  public PsiType getTypeByStringKey(String key) {
-    return myStringEntries.get(key);
-  }
-
-  @Override
-  @Nonnull
-  public Set<String> getStringKeys() {
-    return myStringEntries.keySet();
-  }
-
-  @Override
-  @Nonnull
-  protected PsiType[] getAllKeyTypes() {
-    Set<PsiType> result = new HashSet<PsiType>();
-    if (!myStringEntries.isEmpty()) {
-      result.add(GroovyPsiManager.getInstance(myFacade.getProject()).createTypeByFQClassName(CommonClassNames
-                                                                                               .JAVA_LANG_STRING, getResolveScope()));
-    }
-    for (Couple<PsiType> entry : myOtherEntries) {
-      result.add(entry.first);
-    }
-    result.remove(null);
-    return result.toArray(createArray(result.size()));
-  }
-
-  @Override
-  @Nonnull
-  protected PsiType[] getAllValueTypes() {
-    Set<PsiType> result = new HashSet<PsiType>();
-    result.addAll(myStringEntries.values());
-    for (Couple<PsiType> entry : myOtherEntries) {
-      result.add(entry.second);
-    }
-    result.remove(null);
-    return result.toArray(createArray(result.size()));
-  }
-
-  @Nonnull
-  @Override
-  protected List<Couple<PsiType>> getOtherEntries() {
-    return myOtherEntries;
-  }
-
-  @Nonnull
-  @Override
-  protected LinkedHashMap<String, PsiType> getStringEntries() {
-    return myStringEntries;
-  }
-
-  @Override
-  public boolean isValid() {
-    for (PsiType type : myStringEntries.values()) {
-      if (type != null && !type.isValid()) {
-        return false;
-      }
-    }
-    for (Couple<PsiType> entry : myOtherEntries) {
-      if (entry.first != null && !entry.first.isValid()) {
-        return false;
-      }
-      if (entry.second != null && !entry.second.isValid()) {
-        return false;
-      }
+    GrMapTypeImpl(
+        JavaPsiFacade facade,
+        GlobalSearchScope scope,
+        SequencedMap<String, PsiType> stringEntries,
+        List<Couple<PsiType>> otherEntries,
+        LanguageLevel languageLevel
+    ) {
+        super(facade, scope, languageLevel);
+        myStringEntries = stringEntries;
+        myOtherEntries = otherEntries;
     }
 
-    return true;
-  }
+    @Override
+    @Nullable
+    public PsiType getTypeByStringKey(String key) {
+        return myStringEntries.get(key);
+    }
 
-  @Override
-  public boolean isEmpty() {
-    return myStringEntries.isEmpty() && myOtherEntries.isEmpty();
-  }
+    @Override
+    @Nonnull
+    public Set<String> getStringKeys() {
+        return myStringEntries.keySet();
+    }
+
+    @Override
+    @Nonnull
+    protected PsiType[] getAllKeyTypes() {
+        Set<PsiType> result = new HashSet<>();
+        if (!myStringEntries.isEmpty()) {
+            result.add(GroovyPsiManager.getInstance(myFacade.getProject())
+                .createTypeByFQClassName(CommonClassNames.JAVA_LANG_STRING, getResolveScope()));
+        }
+        for (Couple<PsiType> entry : myOtherEntries) {
+            result.add(entry.first);
+        }
+        result.remove(null);
+        return result.toArray(createArray(result.size()));
+    }
+
+    @Override
+    @Nonnull
+    protected PsiType[] getAllValueTypes() {
+        Set<PsiType> result = new HashSet<>();
+        result.addAll(myStringEntries.values());
+        for (Couple<PsiType> entry : myOtherEntries) {
+            result.add(entry.second);
+        }
+        result.remove(null);
+        return result.toArray(createArray(result.size()));
+    }
+
+    @Nonnull
+    @Override
+    protected List<Couple<PsiType>> getOtherEntries() {
+        return myOtherEntries;
+    }
+
+    @Nonnull
+    @Override
+    protected SequencedMap<String, PsiType> getStringEntries() {
+        return myStringEntries;
+    }
+
+    @Override
+    public boolean isValid() {
+        for (PsiType type : myStringEntries.values()) {
+            if (type != null && !type.isValid()) {
+                return false;
+            }
+        }
+        for (Couple<PsiType> entry : myOtherEntries) {
+            if (entry.first != null && !entry.first.isValid()) {
+                return false;
+            }
+            if (entry.second != null && !entry.second.isValid()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return myStringEntries.isEmpty() && myOtherEntries.isEmpty();
+    }
 }

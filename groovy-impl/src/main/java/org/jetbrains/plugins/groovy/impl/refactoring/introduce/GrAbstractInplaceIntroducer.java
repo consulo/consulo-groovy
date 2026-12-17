@@ -18,8 +18,9 @@ package org.jetbrains.plugins.groovy.impl.refactoring.introduce;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.SmartTypePointer;
 import com.intellij.java.language.psi.SmartTypePointerManager;
-import consulo.application.ApplicationManager;
-import consulo.application.util.function.Computable;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.WriteAction;
 import consulo.codeEditor.Editor;
 import consulo.document.RangeMarker;
 import consulo.language.editor.refactoring.introduce.inplace.AbstractInplaceIntroducer;
@@ -28,8 +29,11 @@ import consulo.language.psi.*;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Comparing;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
@@ -39,12 +43,11 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.path.GrM
 import org.jetbrains.plugins.groovy.lang.psi.impl.PsiImplUtil;
 import org.jetbrains.plugins.groovy.refactoring.introduce.StringPartInfo;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.List;
 
 /**
- * Created by Max Medvedev on 10/28/13
+ * @author Max Medvedev
+ * @since 2013-10-28
  */
 public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSettings> extends
   AbstractInplaceIntroducer<GrVariable, PsiElement> {
@@ -57,11 +60,17 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
 
   private final GrIntroduceContext myContext;
 
-  public GrAbstractInplaceIntroducer(String title,
-                                     OccurrencesChooser.ReplaceChoice replaceChoice,
-                                     GrIntroduceContext context) {
-    super(context.getProject(), context.getEditor(), context.getExpression(), context.getVar(),
-          context.getOccurrences(), title, GroovyFileType.GROOVY_FILE_TYPE);
+  @RequiredUIAccess
+  public GrAbstractInplaceIntroducer(String title, OccurrencesChooser.ReplaceChoice replaceChoice, GrIntroduceContext context) {
+    super(
+      context.getProject(),
+      context.getEditor(),
+      context.getExpression(),
+      context.getVar(),
+      context.getOccurrences(),
+      title,
+      GroovyFileType.INSTANCE
+    );
     myReplaceChoice = replaceChoice;
     myContext = context;
     myFile = context.getPlace().getContainingFile();
@@ -77,10 +86,8 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
   }
 
   @Override
-  public GrExpression restoreExpression(PsiFile containingFile,
-                                        GrVariable variable,
-                                        RangeMarker marker,
-                                        String exprText) {
+  @RequiredWriteAction
+  public GrExpression restoreExpression(PsiFile containingFile, GrVariable variable, RangeMarker marker, String exprText) {
     if (exprText == null) {
       return null;
     }
@@ -138,6 +145,7 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
   }
 
   @Override
+  @RequiredUIAccess
   protected void updateTitle(@Nullable GrVariable variable, String value) {
     if (variable == null) {
       super.updateTitle(variable, value);
@@ -153,6 +161,7 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
   }
 
   @Override
+  @RequiredUIAccess
   protected void updateTitle(@Nullable GrVariable variable) {
     if (variable == null) {
       return;
@@ -163,11 +172,13 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
 
   @Nullable
   @Override
+  @RequiredReadAction
   protected PsiElement getNameIdentifier() {
     return ((GrVariable)myElementToRename).getNameIdentifierGroovy();
   }
 
   @Override
+  @RequiredReadAction
   protected GrVariable getVariable() {
     if (myVarMarker == null) {
       return null;
@@ -180,9 +191,9 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
   }
 
   @Override
+  @RequiredReadAction
   protected void moveOffsetAfter(boolean success) {
     super.moveOffsetAfter(success);
-
   }
 
   @Override
@@ -191,39 +202,27 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
   }
 
   @Nonnull
+  @RequiredUIAccess
   protected PsiElement[] restoreOccurrences() {
-    List<PsiElement> result = ContainerUtil.map(getOccurrenceMarkers(),
-                                                marker -> PsiImplUtil.findElementInRange(myFile,
-                                                                                         marker.getStartOffset(),
-                                                                                         marker.getEndOffset(),
-                                                                                         GrExpression.class));
+    List<PsiElement> result = ContainerUtil.map(
+      getOccurrenceMarkers(),
+      marker -> PsiImplUtil.findElementInRange(myFile, marker.getStartOffset(), marker.getEndOffset(), GrExpression.class)
+    );
     return PsiUtilCore.toPsiElementArray(result);
   }
 
   @Nullable
   @Override
   protected GrVariable createFieldToStartTemplateOn(boolean replaceAll, String[] names) {
-
     final Settings settings = getInitialSettingsForInplace(myContext, myReplaceChoice, names);
     if (settings == null) {
       return null;
     }
 
-    SmartPsiElementPointer<GrVariable> pointer = ApplicationManager.getApplication().runWriteAction(new
-                                                                                                      Computable<SmartPsiElementPointer<GrVariable>>() {
-                                                                                                        @Override
-                                                                                                        public SmartPsiElementPointer<GrVariable> compute() {
-                                                                                                          GrVariable var = runRefactoring(
-                                                                                                            myContext,
-                                                                                                            settings,
-                                                                                                            false);
-                                                                                                          return var != null ? SmartPointerManager
-                                                                                                            .getInstance(myProject)
-                                                                                                            .createSmartPsiElementPointer(
-                                                                                                              var) :
-                                                                                                            null;
-                                                                                                        }
-                                                                                                      });
+    SmartPsiElementPointer<GrVariable> pointer = WriteAction.compute(() -> {
+      GrVariable var = runRefactoring(myContext, settings, false);
+      return var != null ? SmartPointerManager.getInstance(myProject).createSmartPsiElementPointer(var) : null;
+    });
 
     if (pointer != null) {
       GrVariable var = pointer.getElement();
@@ -252,10 +251,10 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
   protected abstract Settings getSettings();
 
   @Override
+  @RequiredUIAccess
   protected void restoreState(@Nonnull GrVariable psiField) {
     PsiType declaredType = psiField.getDeclaredType();
-    myTypePointer = declaredType != null ? SmartTypePointerManager.getInstance(myProject).createSmartTypePointer
-      (declaredType) : null;
+    myTypePointer = declaredType != null ? SmartTypePointerManager.getInstance(myProject).createSmartTypePointer(declaredType) : null;
     super.restoreState(psiField);
   }
 
@@ -284,6 +283,7 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
 
     @Nullable
     @Override
+    @RequiredReadAction
     public GrVariable getVar() {
       return getLocalVariable();
     }
@@ -296,6 +296,7 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
 
     @Nonnull
     @Override
+    @RequiredUIAccess
     public PsiElement[] getOccurrences() {
       return restoreOccurrences();
     }
@@ -307,6 +308,7 @@ public abstract class GrAbstractInplaceIntroducer<Settings extends GrIntroduceSe
 
     @Nonnull
     @Override
+    @RequiredReadAction
     public PsiElement getPlace() {
       GrExpression expression = getExpression();
       return expression != null ? expression : getLocalVariable();

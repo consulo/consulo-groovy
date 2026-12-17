@@ -16,7 +16,7 @@
 package org.jetbrains.plugins.groovy.lang.resolve;
 
 import com.intellij.java.language.psi.PsiType;
-import consulo.application.util.function.Computable;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.psi.PsiManager;
 import org.jetbrains.plugins.groovy.codeInspection.utils.ControlFlowUtils;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrStatement;
@@ -24,41 +24,43 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.branch.GrReturnState
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.util.GrStatementOwner;
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.TypesUtil;
+import org.jspecify.annotations.Nullable;
 
-import jakarta.annotation.Nullable;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * @author ven
  */
-public class MethodTypeInferencer implements Computable<PsiType> {
-  private final GrStatementOwner myBlock;
+public class MethodTypeInferencer implements Supplier<PsiType> {
+    private final GrStatementOwner myBlock;
 
-  public MethodTypeInferencer(GrStatementOwner block) {
-    myBlock = block;
-  }
-
-  @Nullable
-  public PsiType compute() {
-    List<GrStatement> returns = ControlFlowUtils.collectReturns(myBlock);
-    if (returns.size() == 0) return PsiType.VOID;
-
-    PsiType result = null;
-    PsiManager manager = myBlock.getManager();
-    for (GrStatement returnStatement : returns) {
-      GrExpression value = null;
-      if (returnStatement instanceof GrReturnStatement) {
-        value = ((GrReturnStatement)returnStatement).getReturnValue();
-      }
-      else if (returnStatement instanceof GrExpression) {
-        value = (GrExpression)returnStatement;
-      }
-
-      if (value != null) {
-        result = TypesUtil.getLeastUpperBoundNullable(result, value.getType(), manager);
-      }
+    public MethodTypeInferencer(GrStatementOwner block) {
+        myBlock = block;
     }
 
-    return result;
-  }
+    @Override
+    @RequiredReadAction
+    public @Nullable PsiType get() {
+        List<GrStatement> returns = ControlFlowUtils.collectReturns(myBlock);
+        if (returns.isEmpty()) {
+            return PsiType.VOID;
+        }
+
+        PsiType result = null;
+        PsiManager manager = myBlock.getManager();
+        for (GrStatement returnStatement : returns) {
+            GrExpression value = switch (returnStatement) {
+                case GrReturnStatement rs -> rs.getReturnValue();
+                case GrExpression e -> e;
+                default -> null;
+            };
+
+            if (value != null) {
+                result = TypesUtil.getLeastUpperBoundNullable(result, value.getType(), manager);
+            }
+        }
+
+        return result;
+    }
 }
