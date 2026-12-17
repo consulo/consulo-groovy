@@ -25,10 +25,9 @@ import com.intellij.java.debugger.impl.engine.CompoundPositionManager;
 import com.intellij.java.debugger.impl.engine.DebugProcessImpl;
 import com.intellij.java.debugger.requests.ClassPrepareRequestor;
 import com.intellij.java.language.psi.PsiClass;
-import consulo.application.AccessRule;
-import consulo.application.ApplicationManager;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.ReadAction;
 import consulo.application.dumb.IndexNotReadyException;
-import consulo.application.util.function.Computable;
 import consulo.component.ProcessCanceledException;
 import consulo.internal.com.sun.jdi.AbsentInformationException;
 import consulo.internal.com.sun.jdi.Location;
@@ -42,16 +41,16 @@ import consulo.logging.Logger;
 import consulo.module.content.scope.ModuleWithDependenciesScope;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.extensions.debugger.ScriptPositionManagerHelper;
+import org.jetbrains.plugins.groovy.impl.lang.stubs.GroovyShortNamesCache;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFileBase;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElement;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.blocks.GrClosableBlock;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefinition;
-import org.jetbrains.plugins.groovy.impl.lang.stubs.GroovyShortNamesCache;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -87,6 +86,7 @@ public class GroovyPositionManager implements PositionManager {
   }
 
   @Nullable
+  @RequiredReadAction
   private static GroovyPsiElement findReferenceTypeSourceImage(SourcePosition position) {
     PsiFile file = position.getFile();
     if (!(file instanceof GroovyFileBase)) {
@@ -100,6 +100,7 @@ public class GroovyPositionManager implements PositionManager {
   }
 
   @Nullable
+  @RequiredReadAction
   private static GrTypeDefinition findEnclosingTypeDefinition(SourcePosition position) {
     PsiFile file = position.getFile();
     if (!(file instanceof GroovyFileBase)) {
@@ -114,6 +115,7 @@ public class GroovyPositionManager implements PositionManager {
     }
   }
 
+  @Override
   public ClassPrepareRequest createPrepareRequest(@Nonnull final ClassPrepareRequestor requestor,
                                                   @Nonnull final SourcePosition position) throws NoDataException {
     String qName = getOuterClassName(position);
@@ -126,12 +128,10 @@ public class GroovyPositionManager implements PositionManager {
     if (qName == null) {
       throw new NoDataException();
     }
-    ClassPrepareRequestor waitRequestor = new ClassPrepareRequestor() {
-      public void processClassPrepare(DebugProcess debuggerProcess, ReferenceType referenceType) {
-        CompoundPositionManager positionManager = ((DebugProcessImpl)debuggerProcess).getPositionManager();
-        if (positionManager.locationsOfLine(referenceType, position).size() > 0) {
-          requestor.processClassPrepare(debuggerProcess, referenceType);
-        }
+    ClassPrepareRequestor waitRequestor = (debuggerProcess, referenceType) -> {
+      CompoundPositionManager positionManager = ((DebugProcessImpl)debuggerProcess).getPositionManager();
+      if (positionManager.locationsOfLine(referenceType, position).size() > 0) {
+        requestor.processClassPrepare(debuggerProcess, referenceType);
       }
     };
     return myDebugProcess.getRequestsManager().createClassPrepareRequest(waitRequestor, qName + "$*");
@@ -139,29 +139,24 @@ public class GroovyPositionManager implements PositionManager {
 
   @Nullable
   private static String findEnclosingName(SourcePosition position) {
-    return AccessRule.read(() ->
-                           {
-                             GrTypeDefinition typeDefinition = findEnclosingTypeDefinition(position);
-                             if (typeDefinition != null) {
-                               return getClassNameForJvm(typeDefinition);
-                             }
-                             return getScriptQualifiedName(position);
-                           });
+    return ReadAction.compute(() -> {
+      GrTypeDefinition typeDefinition = findEnclosingTypeDefinition(position);
+      return typeDefinition != null ? getClassNameForJvm(typeDefinition) : getScriptQualifiedName(position);
+    });
   }
 
   @Nullable
   private static String getOuterClassName(SourcePosition position) {
-    return AccessRule.read(() ->
-                           {
-                             GroovyPsiElement sourceImage = findReferenceTypeSourceImage(position);
-                             if (sourceImage instanceof GrTypeDefinition) {
-                               return getClassNameForJvm((GrTypeDefinition)sourceImage);
-                             }
-                             else if (sourceImage == null) {
-                               return getScriptQualifiedName(position);
-                             }
-                             return null;
-                           });
+    return ReadAction.compute(() -> {
+      GroovyPsiElement sourceImage = findReferenceTypeSourceImage(position);
+      if (sourceImage instanceof GrTypeDefinition typeDef) {
+        return getClassNameForJvm(typeDef);
+      }
+      else if (sourceImage == null) {
+        return getScriptQualifiedName(position);
+      }
+      return null;
+    });
   }
 
   @Nullable
@@ -190,6 +185,7 @@ public class GroovyPositionManager implements PositionManager {
     return null;
   }
 
+  @Override
   public SourcePosition getSourcePosition(Location location) throws NoDataException {
     if (location == null) {
       throw new NoDataException();
@@ -292,41 +288,39 @@ public class GroovyPositionManager implements PositionManager {
   }
 
   @Nonnull
-  public List<ReferenceType> getAllClasses(@Nonnull final SourcePosition position) throws NoDataException {
-    List<ReferenceType> result = ApplicationManager.getApplication().runReadAction(new Computable<List<ReferenceType>>() {
-      public List<ReferenceType> compute() {
-        GroovyPsiElement sourceImage = findReferenceTypeSourceImage(position);
+  public List<ReferenceType> getAllClasses(@Nonnull SourcePosition position) throws NoDataException {
+    List<ReferenceType> result = ReadAction.compute(() -> {
+      GroovyPsiElement sourceImage = findReferenceTypeSourceImage(position);
 
-        if (sourceImage instanceof GrTypeDefinition && !((GrTypeDefinition)sourceImage).isAnonymous()) {
-          String qName = getClassNameForJvm((GrTypeDefinition)sourceImage);
-          if (qName != null) {
-            return myDebugProcess.getVirtualMachineProxy().classesByName(qName);
-          }
+      if (sourceImage instanceof GrTypeDefinition typeDef && !typeDef.isAnonymous()) {
+        String qName = getClassNameForJvm(typeDef);
+        if (qName != null) {
+          return myDebugProcess.getVirtualMachineProxy().classesByName(qName);
         }
-        else if (sourceImage == null) {
-          String scriptName = getScriptQualifiedName(position);
-          if (scriptName != null) {
-            return myDebugProcess.getVirtualMachineProxy().classesByName(scriptName);
-          }
-        }
-        else {
-          String enclosingName = findEnclosingName(position);
-          if (enclosingName == null) {
-            return Collections.emptyList();
-          }
-
-          List<ReferenceType> outers = myDebugProcess.getVirtualMachineProxy().classesByName(enclosingName);
-          List<ReferenceType> result = new ArrayList<ReferenceType>(outers.size());
-          for (ReferenceType outer : outers) {
-            ReferenceType nested = findNested(outer, sourceImage, position);
-            if (nested != null) {
-              result.add(nested);
-            }
-          }
-          return result;
-        }
-        return Collections.emptyList();
       }
+      else if (sourceImage == null) {
+        String scriptName = getScriptQualifiedName(position);
+        if (scriptName != null) {
+          return myDebugProcess.getVirtualMachineProxy().classesByName(scriptName);
+        }
+      }
+      else {
+        String enclosingName = findEnclosingName(position);
+        if (enclosingName == null) {
+          return Collections.emptyList();
+        }
+
+        List<ReferenceType> outers = myDebugProcess.getVirtualMachineProxy().classesByName(enclosingName);
+        List<ReferenceType> nestedTypes = new ArrayList<>(outers.size());
+        for (ReferenceType outer : outers) {
+          ReferenceType nested = findNested(outer, sourceImage, position);
+          if (nested != null) {
+            nestedTypes.add(nested);
+          }
+        }
+        return nestedTypes;
+      }
+      return Collections.emptyList();
     });
 
     if (result == null || result.isEmpty()) {
@@ -356,6 +350,7 @@ public class GroovyPositionManager implements PositionManager {
   }
 
   @Nullable
+  @RequiredReadAction
   private ReferenceType findNested(ReferenceType fromClass, GroovyPsiElement toFind, SourcePosition classPosition) {
     VirtualMachineProxy vmProxy = myDebugProcess.getVirtualMachineProxy();
     if (fromClass.isPrepared()) {

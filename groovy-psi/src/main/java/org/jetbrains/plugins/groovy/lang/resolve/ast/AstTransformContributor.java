@@ -20,13 +20,11 @@ import com.intellij.java.language.psi.PsiMethod;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.application.util.RecursionManager;
-import consulo.application.util.function.Computable;
 import consulo.component.extension.ExtensionPointName;
-import consulo.util.collection.ContainerUtil;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrField;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefinition;
 
-import jakarta.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -40,21 +38,18 @@ public abstract class AstTransformContributor {
   public static final ExtensionPointName<AstTransformContributor> EP_NAME = ExtensionPointName.create(AstTransformContributor.class);
 
   public void collectMethods(@Nonnull GrTypeDefinition clazz, Collection<PsiMethod> collector) {
-
   }
 
   public void collectFields(@Nonnull GrTypeDefinition clazz, Collection<GrField> collector) {
-
   }
 
   public void collectClasses(@Nonnull GrTypeDefinition clazz, Collection<PsiClass> collector) {
-
   }
 
   @Nonnull
   public static Collection<PsiMethod> runContributorsForMethods(@Nonnull GrTypeDefinition clazz) {
     Collection<PsiMethod> result = RecursionManager.doPreventingRecursion(clazz, true, () -> {
-      Collection<PsiMethod> collector = new ArrayList<PsiMethod>();
+      Collection<PsiMethod> collector = new ArrayList<>();
       for (AstTransformContributor contributor : EP_NAME.getExtensionList()) {
         contributor.collectMethods(clazz, collector);
       }
@@ -66,7 +61,7 @@ public abstract class AstTransformContributor {
   @Nonnull
   public static List<GrField> runContributorsForFields(@Nonnull GrTypeDefinition clazz) {
     List<GrField> fields = RecursionManager.doPreventingRecursion(clazz, true, () -> {
-      List<GrField> collector = new ArrayList<GrField>();
+      List<GrField> collector = new ArrayList<>();
       for (AstTransformContributor contributor : EP_NAME.getExtensionList()) {
         contributor.collectFields(clazz, collector);
       }
@@ -76,17 +71,14 @@ public abstract class AstTransformContributor {
   }
 
   @Nonnull
-  public static List<PsiClass> runContributorsForClasses(@Nonnull final GrTypeDefinition clazz) {
-    List<PsiClass> fields = RecursionManager.doPreventingRecursion(clazz, true, new Computable<List<PsiClass>>() {
-      @Override
-      public List<PsiClass> compute() {
-        List<PsiClass> collector = ContainerUtil.newArrayList();
-        for (AstTransformContributor contributor : EP_NAME.getExtensions()) {
-          contributor.collectClasses(clazz, collector);
-        }
-        return collector;
+  public static List<PsiClass> runContributorsForClasses(@Nonnull GrTypeDefinition clazz) {
+    List<PsiClass> classes = RecursionManager.doPreventingRecursion(clazz, true, () -> {
+      List<PsiClass> collector = new ArrayList<>();
+      for (AstTransformContributor contributor : EP_NAME.getExtensions()) {
+        contributor.collectClasses(clazz, collector);
       }
+      return collector;
     });
-    return fields != null ? fields : Collections.<PsiClass>emptyList();
+    return classes != null ? classes : Collections.<PsiClass>emptyList();
   }
 }

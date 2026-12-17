@@ -96,7 +96,7 @@ public abstract class GrMapType extends GrLiteralClassType {
   protected abstract List<Couple<PsiType>> getOtherEntries();
 
   @Nonnull
-  protected abstract LinkedHashMap<String, PsiType> getStringEntries();
+  protected abstract SequencedMap<String, PsiType> getStringEntries();
 
   @Override
   @Nonnull
