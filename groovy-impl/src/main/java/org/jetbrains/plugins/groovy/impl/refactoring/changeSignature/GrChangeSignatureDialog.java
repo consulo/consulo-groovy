@@ -15,41 +15,48 @@
  */
 package org.jetbrains.plugins.groovy.impl.refactoring.changeSignature;
 
-import com.intellij.java.impl.refactoring.changeSignature.ExceptionsTableModel;
+import com.intellij.java.impl.refactoring.changeSignature.JavaThrownExceptionInfo;
 import com.intellij.java.impl.refactoring.changeSignature.ThrownExceptionInfo;
-import com.intellij.java.impl.refactoring.ui.JavaCodeFragmentTableCellEditor;
 import com.intellij.java.impl.refactoring.util.CanonicalTypes;
+import com.intellij.java.language.impl.JavaFileType;
 import com.intellij.java.language.psi.*;
-import consulo.document.event.DocumentAdapter;
-import consulo.document.event.DocumentEvent;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
-import consulo.language.editor.refactoring.RefactoringBundle;
 import consulo.language.editor.refactoring.changeSignature.CallerChooserBase;
 import consulo.language.editor.refactoring.changeSignature.ChangeSignatureDialogBase;
-import consulo.language.editor.refactoring.ui.CodeFragmentTableCellRenderer;
-import consulo.language.editor.refactoring.ui.VisibilityPanelBase;
+import consulo.language.editor.refactoring.changeSignature.FormParameterRowEditor;
+import consulo.language.editor.refactoring.changeSignature.MethodNodeBase;
+import consulo.language.editor.refactoring.changeSignature.ParameterRowEditor;
+import consulo.language.editor.refactoring.localize.RefactoringLocalize;
+import consulo.language.editor.ui.VisibilityPanelBase;
 import consulo.language.file.LanguageFileType;
 import consulo.language.psi.PsiCodeFragment;
 import consulo.language.psi.PsiElement;
+import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.ui.ex.awt.IdeBorderFactory;
-import consulo.ui.ex.awt.ToolbarDecorator;
-import consulo.ui.ex.awt.table.JBTable;
-import consulo.ui.ex.awt.tree.Tree;
-import consulo.util.collection.ContainerUtil;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.HasFocus;
+import consulo.ui.Table;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.toolbar.AddAction;
+import consulo.ui.ex.toolbar.DownMoveAction;
+import consulo.ui.ex.toolbar.EditAction;
+import consulo.ui.ex.toolbar.RemoveAction;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
+import consulo.ui.ex.toolbar.UpMoveAction;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyFileType;
-import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringBundle;
 import org.jetbrains.plugins.groovy.impl.refactoring.ui.GroovyComboboxVisibilityPanel;
-import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifier;
-import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -58,279 +65,472 @@ import java.util.function.Consumer;
 /**
  * @author Max Medvedev
  */
-public class GrChangeSignatureDialog extends ChangeSignatureDialogBase<GrParameterInfo, PsiMethod, String, GrMethodDescriptor, GrParameterTableModelItem, GrParameterTableModel> {
-  private static final Logger LOG = Logger.getInstance(GrChangeSignatureDialog.class);
+public class GrChangeSignatureDialog
+    extends ChangeSignatureDialogBase<GrParameterInfo, PsiMethod, String, GrMethodDescriptor, GrParameterTableModelItem> {
+    private static final Logger LOG = Logger.getInstance(GrChangeSignatureDialog.class);
 
-  private static final String INDENT = "    ";
+    private static final String INDENT = "    ";
 
-  private ExceptionsTableModel myExceptionsModel;
+    private volatile List<ExceptionItem> myExceptionItems;
+    private @Nullable Table<ExceptionItem> myExceptionsTable;
+    private @Nullable MutableFlatDataModel<ExceptionItem> myExceptionsModel;
+    private @Nullable ExceptionItem myEditedException;
+    private @Nullable ParameterRowEditor myExceptionEditor;
 
-  public GrChangeSignatureDialog(Project project,
-                                 GrMethodDescriptor method,
-                                 boolean allowDelegation,
-                                 PsiElement defaultValueContext) {
-    super(project, method, allowDelegation, defaultValueContext);
-  }
+    public GrChangeSignatureDialog(Project project, GrMethodDescriptor method, boolean allowDelegation, PsiElement defaultValueContext) {
+        super(project, method, allowDelegation, defaultValueContext);
+        myExceptionItems = createExceptionItems();
+    }
 
-  @Override
-  protected LanguageFileType getFileType() {
-    return GroovyFileType.GROOVY_FILE_TYPE;
-  }
+    @Override
+    protected LanguageFileType getFileType() {
+        return GroovyFileType.GROOVY_FILE_TYPE;
+    }
 
-  @Override
-  protected GrParameterTableModel createParametersInfoModel(GrMethodDescriptor method) {
-    PsiParameterList parameterList = method.getMethod().getParameterList();
-    return new GrParameterTableModel(parameterList, myDefaultValueContext, this);
-  }
+    @Override
+    protected GrParameterTableModelItem createItem(@Nullable GrParameterInfo parameter) {
+        return GrParameterTableModelItem.create(parameter, myProject, myMethod.getMethod().getParameterList());
+    }
 
-  @Override
-  protected BaseRefactoringProcessor createRefactoringProcessor() {
-    CanonicalTypes.Type type = getReturnType();
-    ThrownExceptionInfo[] exceptionInfos = myExceptionsModel.getThrownExceptions();
-    GrChangeInfoImpl info = new GrChangeInfoImpl(myMethod.getMethod(),
-                                                       getVisibility(),
-                                                       type,
-                                                       getMethodName(),
-                                                       getParameters(),
-                                                       exceptionInfos,
-                                                       isGenerateDelegate());
-    return new GrChangeSignatureProcessor(myProject, info);
-  }
+    @Override
+    @RequiredUIAccess
+    protected ParameterRowEditor createRowEditor(GrParameterTableModelItem item) {
+        FormParameterRowEditor editor = new FormParameterRowEditor(myProject);
+        editor.addCodeFragment(GroovyRefactoringLocalize.columnNameType(), item.typeCodeFragment, JavaFileType.INSTANCE);
+        editor.addText(GroovyRefactoringLocalize.columnNameName(), item.parameter.getName(), getFileType(), item.parameter::setName);
+        editor.nextRow();
+        editor.addCodeFragment(GroovyRefactoringLocalize.columnNameDefaultInitializer(), item.initializerCodeFragment, getFileType());
 
-  @Nonnull
-  @Override
-  protected List<Pair<String, JPanel>> createAdditionalPanels() {
-    // this method is invoked before constructor body
-    myExceptionsModel = new ExceptionsTableModel(myMethod.getMethod().getThrowsList());
-    myExceptionsModel.setTypeInfos(myMethod.getMethod());
+        if (item.parameter.getOldIndex() < 0) {
+            editor.nextRow();
+            editor.addCodeFragment(GroovyRefactoringLocalize.columnNameDefaultValue(), item.defaultValueCodeFragment, getFileType());
+            CheckBox anyVar = editor.addCheckBox(
+                GroovyRefactoringLocalize.columnNameUseAnyVar(),
+                item.parameter.isUseAnySingleVariable(),
+                item.parameter::setUseAnySingleVariable
+            );
+            anyVar.setEnabled(!isGenerateDelegate());
+        }
+        return editor;
+    }
 
-    final JBTable table = new JBTable(myExceptionsModel);
-    table.setStriped(true);
-    table.setRowHeight(20);
-    table.getColumnModel().getColumn(0).setCellRenderer(new CodeFragmentTableCellRenderer(myProject));
-    final JavaCodeFragmentTableCellEditor cellEditor = new JavaCodeFragmentTableCellEditor(myProject);
-    cellEditor.addDocumentListener(new DocumentAdapter() {
-      @Override
-      public void documentChanged(DocumentEvent e) {
-        int row = table.getSelectedRow();
-        int col = table.getSelectedColumn();
-        myExceptionsModel.setValueAt(cellEditor.getCellEditorValue(), row, col);
+    @Override
+    @RequiredUIAccess
+    protected LocalizeValue getRowPresentation(GrParameterTableModelItem item) {
+        String type = getFragmentText(item.typeCodeFragment);
+        StringBuilder builder = new StringBuilder();
+        builder.append(type.isEmpty() ? GrModifier.DEF : type).append(' ').append(item.parameter.getName());
+        String initializer = getFragmentText(item.initializerCodeFragment);
+        if (!initializer.isEmpty()) {
+            builder.append(" = ").append(initializer);
+        }
+        return LocalizeValue.of(builder.toString());
+    }
+
+    @Override
+    protected boolean isEmptyRow(GrParameterTableModelItem item) {
+        return item.parameter.getName().isEmpty() && getFragmentText(item.typeCodeFragment).isEmpty();
+    }
+
+    @Override
+    protected BaseRefactoringProcessor createRefactoringProcessor() {
+        CanonicalTypes.Type type = getReturnType();
+        GrChangeInfoImpl info = new GrChangeInfoImpl(
+            myMethod.getMethod(),
+            getVisibility(),
+            type,
+            getMethodName(),
+            getParameters(),
+            getThrownExceptions(),
+            isGenerateDelegate()
+        );
+        return new GrChangeSignatureProcessor(myProject, info);
+    }
+
+    private ThrownExceptionInfo[] getThrownExceptions() {
+        List<ExceptionItem> items = myExceptionItems;
+        ThrownExceptionInfo[] result = new ThrownExceptionInfo[items.size()];
+        for (int i = 0; i < items.size(); i++) {
+            result[i] = items.get(i).myInfo;
+        }
+        return result;
+    }
+
+    @RequiredReadAction
+    private List<ExceptionItem> createExceptionItems() {
+        PsiReferenceList throwsList = myMethod.getMethod().getThrowsList();
+        PsiClassType[] referencedTypes = throwsList.getReferencedTypes();
+        List<ExceptionItem> items = new ArrayList<>(referencedTypes.length);
+        for (int i = 0; i < referencedTypes.length; i++) {
+            CanonicalTypes.Type typeWrapper = CanonicalTypes.createTypeWrapper(referencedTypes[i]);
+            PsiTypeCodeFragment fragment = createExceptionTypeCodeFragment(typeWrapper.getTypeText());
+            typeWrapper.addImportsTo(fragment);
+            items.add(new ExceptionItem(new JavaThrownExceptionInfo(i, referencedTypes[i]), fragment));
+        }
+        return List.copyOf(items);
+    }
+
+    private PsiTypeCodeFragment createExceptionTypeCodeFragment(String typeText) {
+        return JavaCodeFragmentFactory.getInstance(myProject)
+            .createTypeCodeFragment(typeText, myMethod.getMethod().getThrowsList(), true, JavaCodeFragmentFactory.ALLOW_ELLIPSIS);
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected List<Pair<LocalizeValue, Component>> createAdditionalTabs() {
+        return List.of(Pair.create(RefactoringLocalize.changesignatureExceptionsPanelBorderTitle(), createExceptionsComponent()));
+    }
+
+    @RequiredUIAccess
+    private Component createExceptionsComponent() {
+        MutableFlatDataModel<ExceptionItem> model = FlatDataModel.of(myExceptionItems);
+        myExceptionsModel = model;
+
+        Table<ExceptionItem> table = Table.create(model);
+        table.setId("changeSignatureExceptions");
+        table.setShowHeader(false);
+        table.addColumn(RefactoringLocalize.columnNameType(), item -> item).setRenderer((presentation, renderItem) -> {
+            ExceptionItem item = renderItem.getValue();
+            if (item != null) {
+                presentation.append(LocalizeValue.of(getFragmentText(item.myFragment)));
+            }
+        });
+        table.setDetailsRenderer(this::createExceptionEditorComponent);
+        table.addSelectListener(event -> showExceptionEditor(event.getValue()));
+        myExceptionsTable = table;
+
+        return myProject.getApplication()
+            .getInstance(ToolbarDecoratorBuilderFactory.class)
+            .create(table)
+            .addOrReplaceAction(new ExceptionAddAction())
+            .addOrReplaceAction(new ExceptionRemoveAction())
+            .addOrReplaceAction(new ExceptionUpAction())
+            .addOrReplaceAction(new ExceptionDownAction())
+            .disableAction(EditAction.class)
+            .build();
+    }
+
+    @RequiredUIAccess
+    private Component createExceptionEditorComponent(ExceptionItem item) {
+        FormParameterRowEditor editor = new FormParameterRowEditor(myProject);
+        editor.addCodeFragment(RefactoringLocalize.columnNameType(), item.myFragment, JavaFileType.INSTANCE);
+        editor.addChangeListener(this::updateSignature);
+        myExceptionEditor = editor;
+        myEditedException = item;
+        return editor.getComponent();
+    }
+
+    @RequiredUIAccess
+    private void showExceptionEditor(@Nullable ExceptionItem item) {
+        Table<ExceptionItem> table = myExceptionsTable;
+        if (table == null || myEditedException == item) {
+            return;
+        }
+
+        closeExceptionEditor();
+        if (item != null) {
+            myEditedException = item;
+            table.setDetailsVisible(item, true);
+        }
+    }
+
+    @RequiredUIAccess
+    private void closeExceptionEditor() {
+        ExceptionItem item = myEditedException;
+        myEditedException = null;
+        myExceptionEditor = null;
+
+        Table<ExceptionItem> table = myExceptionsTable;
+        MutableFlatDataModel<ExceptionItem> model = myExceptionsModel;
+        if (item != null && table != null) {
+            table.setDetailsVisible(item, false);
+            if (model != null && model.indexOf(item) >= 0) {
+                model.update(item);
+            }
+        }
+    }
+
+    @RequiredUIAccess
+    private void selectException(ExceptionItem item) {
+        Table<ExceptionItem> table = myExceptionsTable;
+        if (table == null) {
+            return;
+        }
+        table.select(item);
+        showExceptionEditor(item);
+    }
+
+    @RequiredUIAccess
+    private void moveException(ExceptionItem item, int delta) {
+        MutableFlatDataModel<ExceptionItem> model = myExceptionsModel;
+        List<ExceptionItem> items = new ArrayList<>(myExceptionItems);
+        int index = items.indexOf(item);
+        int newIndex = index + delta;
+        if (model == null || index < 0 || newIndex < 0 || newIndex >= items.size()) {
+            return;
+        }
+
+        closeExceptionEditor();
+        items.remove(index);
+        items.add(newIndex, item);
+        myExceptionItems = List.copyOf(items);
+        model.replaceAll(items);
+        selectException(item);
         updateSignature();
-      }
-    });
-    table.getColumnModel().getColumn(0).setCellEditor(cellEditor);
-    table.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    table.getSelectionModel().setSelectionInterval(0, 0);
-    table.setSurrendersFocusOnKeystroke(true);
-
-   /* myPropExceptionsButton = new AnActionButton(              //todo propagate parameters
-      RefactoringBundle.message("changeSignature.propagate.exceptions.title"), null, PlatformIcons.NEW_EXCEPTION) {
-      @Override
-      public void actionPerformed(AnActionEvent e) {
-        final Ref<JavaCallerChooser> chooser = new Ref<JavaCallerChooser>();
-        Consumer<Set<PsiMethod>> callback = new Consumer<Set<PsiMethod>>() {
-          @Override
-          public void consume(Set<PsiMethod> psiMethods) {
-            myMethodsToPropagateExceptions = psiMethods;
-            myExceptionPropagationTree = chooser.get().getTree();
-          }
-        };
-        chooser.set(new JavaCallerChooser(myMethod.getMethod(),
-                                          myProject,
-                                          RefactoringBundle.message("changeSignature.exception.caller.chooser"),
-                                          myExceptionPropagationTree,
-                                          callback));
-        chooser.get().show();
-      }
-    };
-    myPropExceptionsButton.setShortcut(CustomShortcutSet.fromString("alt X"));*/
-
-    JPanel panel = ToolbarDecorator.createDecorator(table).createPanel();
-    //.addExtraAction(myPropExceptionsButton).createPanel();
-    panel.setBorder(IdeBorderFactory.createEmptyBorder());
-
-    myExceptionsModel.addTableModelListener(getSignatureUpdater());
-
-    ArrayList<Pair<String, JPanel>> result = new ArrayList<Pair<String, JPanel>>();
-    String message = RefactoringBundle.message("changeSignature.exceptions.panel.border.title");
-    result.add(Pair.create(message, panel));
-    return result;
-
-  }
-
-  @Nullable
-  private CanonicalTypes.Type getReturnType() {
-    PsiType returnType = null;
-    try {
-      if (myReturnTypeCodeFragment != null) {
-        returnType = ((PsiTypeCodeFragment)myReturnTypeCodeFragment).getType();
-      }
-    }
-    catch (PsiTypeCodeFragment.TypeSyntaxException ignored) {
-    }
-    catch (PsiTypeCodeFragment.NoTypeException ignored) {
     }
 
-    return returnType == null ? null : CanonicalTypes.createTypeWrapper(returnType);
-  }
-
-  @Override
-  protected PsiCodeFragment createReturnTypeCodeFragment() {
-    JavaCodeFragmentFactory factory = JavaCodeFragmentFactory.getInstance(myProject);
-    return factory.createTypeCodeFragment(myMethod.getReturnTypeText(), myMethod.getMethod(), true, JavaCodeFragmentFactory.ALLOW_VOID);
-  }
-
-  @Nullable
-  @Override
-  protected CallerChooserBase<PsiMethod> createCallerChooser(String title, Tree treeToReuse, Consumer<Set<PsiMethod>> callback) {
-    return null; //todo next iteration
-  }
-
-
-  private boolean isGroovyMethodName(String name) {
-    String methodText = "def " + name + "(){}";
-    try {
-      GrMethod method = GroovyPsiElementFactory.getInstance(getProject()).createMethodFromText(methodText);
-      return method != null;
-    }
-    catch (Throwable e) {
-      return false;
-    }
-  }
-
-  private static boolean checkType(PsiTypeCodeFragment typeCodeFragment, boolean allowEllipsis) {
-    try {
-      PsiType type = typeCodeFragment.getType();
-      return allowEllipsis || !(type instanceof PsiEllipsisType);
-    }
-    catch (PsiTypeCodeFragment.TypeSyntaxException e) {
-      return false;
-    }
-    catch (PsiTypeCodeFragment.NoTypeException e) {
-      return true; //Groovy accepts methods and parameters without explicit type
-    }
-  }
-
-
-  @Nullable
-  @Override
-  protected String validateAndCommitData() {
-    if (myReturnTypeCodeFragment != null && !checkType((PsiTypeCodeFragment)myReturnTypeCodeFragment, true)) {
-      return GroovyRefactoringBundle.message("return.type.is.wrong");
+    @Override
+    @RequiredUIAccess
+    protected void doAction() {
+        closeExceptionEditor();
+        super.doAction();
     }
 
-    List<GrParameterTableModelItem> parameterInfos = myParametersTableModel.getItems();
-    int newParameterCount = parameterInfos.size();
-    for (int i = 0; i < newParameterCount; i++) {
-      GrParameterTableModelItem item = parameterInfos.get(i);
-
-      String name = item.parameter.getName();
-      if (!StringUtil.isJavaIdentifier(name)) {
-        return GroovyRefactoringBundle.message("name.is.wrong", name);
-      }
-
-      if (!checkType((PsiTypeCodeFragment)item.typeCodeFragment, i == newParameterCount - 1)) {
-        return GroovyRefactoringBundle.message("type.for.parameter.is.incorrect", name);
-      }
-      try {
-        item.parameter.setType(((PsiTypeCodeFragment)item.typeCodeFragment).getType());
-      }
-      catch (PsiTypeCodeFragment.TypeSyntaxException e) {
-        LOG.error(e);
-      }
-      catch (PsiTypeCodeFragment.NoTypeException e) {
-        item.parameter.setType(null);
-      }
-
-      String defaultValue = item.defaultValueCodeFragment.getText();
-      String initializer = item.initializerCodeFragment.getText();
-      if (item.parameter.getOldIndex() < 0 && defaultValue.trim().length() == 0 && initializer.trim().length() == 0) {
-        return GroovyRefactoringBundle.message("specify.default.value", name);
-      }
-
-      item.parameter.setInitializer(initializer);
-      item.parameter.setDefaultValue(defaultValue);
-    }
-
-    ThrownExceptionInfo[] exceptionInfos = myExceptionsModel.getThrownExceptions();
-    PsiTypeCodeFragment[] typeCodeFragments = myExceptionsModel.getTypeCodeFragments();
-    for (int i = 0; i < exceptionInfos.length; i++) {
-      ThrownExceptionInfo exceptionInfo = exceptionInfos[i];
-      PsiTypeCodeFragment typeCodeFragment = typeCodeFragments[i];
-      try {
-        PsiType type = typeCodeFragment.getType();
-        if (!(type instanceof PsiClassType)) {
-          return GroovyRefactoringBundle.message("changeSignature.wrong.type.for.exception", typeCodeFragment.getText());
+    private CanonicalTypes.@Nullable Type getReturnType() {
+        PsiType returnType = null;
+        try {
+            if (myReturnTypeCodeFragment != null) {
+                returnType = ((PsiTypeCodeFragment) myReturnTypeCodeFragment).getType();
+            }
+        }
+        catch (PsiTypeCodeFragment.TypeSyntaxException | PsiTypeCodeFragment.NoTypeException ignored) {
         }
 
-        PsiElementFactory factory = JavaPsiFacade.getInstance(getProject()).getElementFactory();
-        PsiClassType throwable = factory.createTypeByFQClassName("java.lang.Throwable", myMethod.getMethod().getResolveScope());
-        if (!throwable.isAssignableFrom(type)) {
-          return GroovyRefactoringBundle.message("changeSignature.not.throwable.type", typeCodeFragment.getText());
+        return returnType == null ? null : CanonicalTypes.createTypeWrapper(returnType);
+    }
+
+    @Override
+    protected PsiCodeFragment createReturnTypeCodeFragment() {
+        JavaCodeFragmentFactory factory = JavaCodeFragmentFactory.getInstance(myProject);
+        return factory.createTypeCodeFragment(myMethod.getReturnTypeText(), myMethod.getMethod(), true, JavaCodeFragmentFactory.ALLOW_VOID);
+    }
+
+    @Override
+    protected @Nullable CallerChooserBase<PsiMethod> createCallerChooser(
+        LocalizeValue title,
+        @Nullable MethodNodeBase<PsiMethod> previousRoot,
+        Consumer<Set<PsiMethod>> callback
+    ) {
+        return null;
+    }
+
+    private static boolean checkType(PsiTypeCodeFragment typeCodeFragment, boolean allowEllipsis) {
+        try {
+            PsiType type = typeCodeFragment.getType();
+            return allowEllipsis || !(type instanceof PsiEllipsisType);
         }
-        exceptionInfo.setType((PsiClassType)type);
-      }
-      catch (PsiTypeCodeFragment.TypeSyntaxException e) {
-        return GroovyRefactoringBundle.message("changeSignature.wrong.type.for.exception", typeCodeFragment.getText());
-      }
-      catch (PsiTypeCodeFragment.NoTypeException e) {
-        return GroovyRefactoringBundle.message("changeSignature.no.type.for.exception");
-      }
+        catch (PsiTypeCodeFragment.TypeSyntaxException e) {
+            return false;
+        }
+        catch (PsiTypeCodeFragment.NoTypeException e) {
+            return true;
+        }
     }
 
-    return null;
-  }
+    @Override
+    @RequiredUIAccess
+    protected @Nullable LocalizeValue validateAndCommitData() {
+        if (myReturnTypeCodeFragment != null && !checkType((PsiTypeCodeFragment) myReturnTypeCodeFragment, true)) {
+            return GroovyRefactoringLocalize.returnTypeIsWrong();
+        }
 
+        List<GrParameterTableModelItem> parameterInfos = getItems();
+        int newParameterCount = parameterInfos.size();
+        for (int i = 0; i < newParameterCount; i++) {
+            GrParameterTableModelItem item = parameterInfos.get(i);
 
-  private static String generateParameterText(GrParameterInfo info) {
-    StringBuilder builder = new StringBuilder();
-    String typeText = info.getTypeText();
-    if (typeText.length() == 0) typeText = GrModifier.DEF;
-    builder.append(typeText).append(' ');
-    builder.append(info.getName());
+            String name = item.parameter.getName();
+            if (!StringUtil.isJavaIdentifier(name)) {
+                return GroovyRefactoringLocalize.nameIsWrong(name);
+            }
 
-    String initializer = info.getDefaultInitializer();
-    if (!StringUtil.isEmpty(initializer)) {
-      builder.append(" = ").append(initializer);
+            if (!checkType((PsiTypeCodeFragment) item.typeCodeFragment, i == newParameterCount - 1)) {
+                return GroovyRefactoringLocalize.typeForParameterIsIncorrect(name);
+            }
+            try {
+                item.parameter.setType(((PsiTypeCodeFragment) item.typeCodeFragment).getType());
+            }
+            catch (PsiTypeCodeFragment.TypeSyntaxException e) {
+                LOG.error(e);
+            }
+            catch (PsiTypeCodeFragment.NoTypeException e) {
+                item.parameter.setType(null);
+            }
+
+            String defaultValue = getFragmentText(item.defaultValueCodeFragment);
+            String initializer = getFragmentText(item.initializerCodeFragment);
+            if (item.parameter.getOldIndex() < 0 && defaultValue.isEmpty() && initializer.isEmpty()) {
+                return GroovyRefactoringLocalize.specifyDefaultValue(name);
+            }
+
+            item.parameter.setInitializer(initializer);
+            item.parameter.setDefaultValue(defaultValue);
+        }
+
+        for (ExceptionItem exceptionItem : myExceptionItems) {
+            PsiTypeCodeFragment typeCodeFragment = exceptionItem.myFragment;
+            try {
+                PsiType type = typeCodeFragment.getType();
+                if (!(type instanceof PsiClassType classType)) {
+                    return GroovyRefactoringLocalize.changesignatureWrongTypeForException(typeCodeFragment.getText());
+                }
+
+                PsiElementFactory factory = JavaPsiFacade.getInstance(myProject).getElementFactory();
+                PsiClassType throwable = factory.createTypeByFQClassName(CommonClassNames.JAVA_LANG_THROWABLE, myMethod.getMethod().getResolveScope());
+                if (!throwable.isAssignableFrom(type)) {
+                    return GroovyRefactoringLocalize.changesignatureNotThrowableType(typeCodeFragment.getText());
+                }
+                exceptionItem.myInfo.setType(classType);
+            }
+            catch (PsiTypeCodeFragment.TypeSyntaxException e) {
+                return GroovyRefactoringLocalize.changesignatureWrongTypeForException(typeCodeFragment.getText());
+            }
+            catch (PsiTypeCodeFragment.NoTypeException e) {
+                return GroovyRefactoringLocalize.changesignatureNoTypeForException();
+            }
+        }
+
+        return null;
     }
-    return builder.toString();
-  }
 
+    @RequiredReadAction
+    private static String generateParameterText(GrParameterTableModelItem item) {
+        StringBuilder builder = new StringBuilder();
+        String typeText = item.typeCodeFragment.getText().trim();
+        if (typeText.isEmpty()) {
+            typeText = GrModifier.DEF;
+        }
+        builder.append(typeText).append(' ');
+        builder.append(item.parameter.getName());
 
-  @Override
-  protected String calculateSignature() {
-    String type = myReturnTypeCodeFragment != null ? myReturnTypeCodeFragment.getText().trim() : "";
-
-    StringBuilder builder = new StringBuilder();
-    builder.append(myVisibilityPanel.getVisibility()).append(' ');
-    if (!type.isEmpty()) {
-      builder.append(type).append(' ');
+        String initializer = item.initializerCodeFragment.getText().trim();
+        if (!initializer.isEmpty()) {
+            builder.append(" = ").append(initializer);
+        }
+        return builder.toString();
     }
 
-    builder.append(GrChangeSignatureUtil.getNameWithQuotesIfNeeded(getMethodName(), getProject()));
-    builder.append('(');
+    @Override
+    @RequiredReadAction
+    protected String calculateSignature() {
+        PsiCodeFragment returnTypeFragment = myReturnTypeCodeFragment;
+        String type = returnTypeFragment != null ? returnTypeFragment.getText().trim() : "";
 
-    List<GrParameterInfo> infos = getParameters();
-    if (infos.size() > 0) {
-      List<String> paramsText = ContainerUtil.map(infos, info -> generateParameterText(info));
-      builder.append("\n").append(INDENT);
-      builder.append(StringUtil.join(paramsText, ",\n" + INDENT));
-      builder.append('\n');
+        StringBuilder builder = new StringBuilder();
+        String visibility = getVisibility();
+        if (visibility != null) {
+            builder.append(visibility).append(' ');
+        }
+        if (!type.isEmpty()) {
+            builder.append(type).append(' ');
+        }
+
+        builder.append(GrChangeSignatureUtil.getNameWithQuotesIfNeeded(getMethodName(), myProject));
+        builder.append('(');
+
+        List<GrParameterTableModelItem> items = getItems();
+        if (!items.isEmpty()) {
+            List<String> paramsText = new ArrayList<>(items.size());
+            for (GrParameterTableModelItem item : items) {
+                paramsText.add(generateParameterText(item));
+            }
+            builder.append("\n").append(INDENT);
+            builder.append(String.join(",\n" + INDENT, paramsText));
+            builder.append('\n');
+        }
+        builder.append(')');
+
+        List<ExceptionItem> exceptions = myExceptionItems;
+        if (!exceptions.isEmpty()) {
+            builder.append("\nthrows\n");
+            List<String> exceptionNames = new ArrayList<>(exceptions.size());
+            for (ExceptionItem exception : exceptions) {
+                exceptionNames.add(exception.myFragment.getText());
+            }
+            builder.append(INDENT).append(String.join(",\n" + INDENT, exceptionNames));
+        }
+        return builder.toString();
     }
-    builder.append(')');
 
-    PsiTypeCodeFragment[] exceptions = myExceptionsModel.getTypeCodeFragments();
-    if (exceptions.length > 0) {
-      builder.append("\nthrows\n");
-      List<String> exceptionNames = ContainerUtil.map(exceptions, fragment -> fragment.getText());
-
-      builder.append(INDENT).append(StringUtil.join(exceptionNames, ",\n" + INDENT));
+    @Override
+    @RequiredUIAccess
+    protected VisibilityPanelBase<String> createVisibilityControl() {
+        return new GroovyComboboxVisibilityPanel();
     }
-    return builder.toString();
-  }
 
-  @Override
-  protected VisibilityPanelBase<String> createVisibilityControl() {
-    return new GroovyComboboxVisibilityPanel();
-  }
+    private static final class ExceptionItem {
+        private final ThrownExceptionInfo myInfo;
+        private final PsiTypeCodeFragment myFragment;
+
+        private ExceptionItem(ThrownExceptionInfo info, PsiTypeCodeFragment fragment) {
+            myInfo = info;
+            myFragment = fragment;
+        }
+    }
+
+    private final class ExceptionAddAction extends AddAction<ExceptionItem> {
+        @Override
+        @RequiredUIAccess
+        protected void doAdd(AnActionEvent e) {
+            MutableFlatDataModel<ExceptionItem> model = myExceptionsModel;
+            if (model == null) {
+                return;
+            }
+
+            closeExceptionEditor();
+            ExceptionItem item = new ExceptionItem(new JavaThrownExceptionInfo(), createExceptionTypeCodeFragment(""));
+            List<ExceptionItem> items = new ArrayList<>(myExceptionItems);
+            items.add(item);
+            myExceptionItems = List.copyOf(items);
+            model.add(item);
+            selectException(item);
+
+            ParameterRowEditor editor = myExceptionEditor;
+            if (editor != null && myEditedException == item) {
+                HasFocus component = editor.getPreferredFocusedComponent();
+                if (component != null) {
+                    component.focus();
+                }
+            }
+            updateSignature();
+        }
+    }
+
+    private final class ExceptionRemoveAction extends RemoveAction<ExceptionItem> {
+        @Override
+        @RequiredUIAccess
+        protected void doRemove(ExceptionItem value, AnActionEvent e) {
+            MutableFlatDataModel<ExceptionItem> model = myExceptionsModel;
+            List<ExceptionItem> items = new ArrayList<>(myExceptionItems);
+            int index = items.indexOf(value);
+            if (model == null || index < 0) {
+                return;
+            }
+
+            closeExceptionEditor();
+            items.remove(index);
+            myExceptionItems = List.copyOf(items);
+            model.remove(value);
+            if (!items.isEmpty()) {
+                selectException(items.get(Math.min(index, items.size() - 1)));
+            }
+            updateSignature();
+        }
+    }
+
+    private final class ExceptionUpAction extends UpMoveAction<ExceptionItem> {
+        @Override
+        @RequiredUIAccess
+        protected void doUp(ExceptionItem value, AnActionEvent e) {
+            moveException(value, -1);
+        }
+    }
+
+    private final class ExceptionDownAction extends DownMoveAction<ExceptionItem> {
+        @Override
+        @RequiredUIAccess
+        protected void doDown(ExceptionItem value, AnActionEvent e) {
+            moveException(value, 1);
+        }
+    }
 }

@@ -110,8 +110,7 @@ public class GrChangeSignatureHandler implements ChangeSignatureHandler {
         if (!(method instanceof GrMethod grMethod)) {
             return; //todo
         }
-        GrChangeSignatureDialog dialog = new GrChangeSignatureDialog(project, new GrMethodDescriptor(grMethod), true, null);
-        dialog.show();
+        new GrChangeSignatureDialog(project, new GrMethodDescriptor(grMethod), true, grMethod).showAsync();
     }
 
     @Nullable

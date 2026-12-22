@@ -23,15 +23,14 @@ import consulo.language.editor.refactoring.changeSignature.ParameterTableModelIt
 import consulo.language.psi.PsiCodeFragment;
 import consulo.language.psi.PsiElement;
 import consulo.project.Project;
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.debugger.fragments.GroovyCodeFragment;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Max Medvedev
  */
 public class GrParameterTableModelItem extends ParameterTableModelItemBase<GrParameterInfo> {
-    public PsiCodeFragment initializerCodeFragment;
+    public final PsiCodeFragment initializerCodeFragment;
 
     public GrParameterTableModelItem(GrParameterInfo parameter,
                                      PsiCodeFragment typeCodeFragment,
@@ -42,7 +41,7 @@ public class GrParameterTableModelItem extends ParameterTableModelItemBase<GrPar
     }
 
     public static GrParameterTableModelItem create(@Nullable GrParameterInfo parameterInfo,
-                                                   @Nonnull Project project,
+                                                   Project project,
                                                    @Nullable PsiElement context) {
         if (parameterInfo == null) {
             parameterInfo = new GrParameterInfo("", "", "", null, -1, false);

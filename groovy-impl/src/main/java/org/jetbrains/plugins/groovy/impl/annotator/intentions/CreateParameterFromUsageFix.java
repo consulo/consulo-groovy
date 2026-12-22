@@ -147,7 +147,7 @@ public class CreateParameterFromUsageFix extends Intention implements SyntheticI
                 List<GrParameterInfo> parameters = dialog.getParameters();
                 parameters.add(createParameterInfo(name, type));
                 dialog.setParameterInfos(parameters);
-                dialog.show();
+                dialog.showAsync();
             }
             else if (method != null) {
                 JavaChangeSignatureDialog dialog = new JavaChangeSignatureDialog(project, method, false, ref);
@@ -161,7 +161,7 @@ public class CreateParameterFromUsageFix extends Intention implements SyntheticI
                     parameterInfos.add(parameterInfos.size() - 1, parameterInfo);
                 }
                 dialog.setParameterInfos(parameterInfos);
-                dialog.show();
+                dialog.showAsync();
             }
         });
     }

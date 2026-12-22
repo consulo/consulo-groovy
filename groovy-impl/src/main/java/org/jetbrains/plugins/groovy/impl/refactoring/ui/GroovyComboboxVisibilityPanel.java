@@ -16,6 +16,8 @@
 package org.jetbrains.plugins.groovy.impl.refactoring.ui;
 
 import consulo.language.editor.refactoring.ui.ComboBoxVisibilityPanel;
+import consulo.localize.LocalizeValue;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifier;
 
 import static com.intellij.java.language.psi.PsiModifier.*;
@@ -25,16 +27,17 @@ import static com.intellij.java.language.util.VisibilityUtil.toPresentableText;
  * @author Max Medvedev
  */
 public class GroovyComboboxVisibilityPanel extends ComboBoxVisibilityPanel<String> {
-  private static final String[] MODIFIERS = {PRIVATE, PROTECTED, PUBLIC, GrModifier.DEF};
+    private static final String[] MODIFIERS = {PRIVATE, PROTECTED, PUBLIC, GrModifier.DEF};
 
-  private static final String[] PRESENTABLE_NAMES = {
-    toPresentableText(PRIVATE),
-    toPresentableText(PROTECTED),
-    toPresentableText(PUBLIC),
-    GrModifier.DEF
-  };
+    private static final LocalizeValue[] PRESENTABLE_NAMES = {
+        LocalizeValue.of(toPresentableText(PRIVATE)),
+        LocalizeValue.of(toPresentableText(PROTECTED)),
+        LocalizeValue.of(toPresentableText(PUBLIC)),
+        LocalizeValue.of(GrModifier.DEF)
+    };
 
-  public GroovyComboboxVisibilityPanel() {
-    super(MODIFIERS, PRESENTABLE_NAMES);
-  }
+    @RequiredUIAccess
+    public GroovyComboboxVisibilityPanel() {
+        super(MODIFIERS, PRESENTABLE_NAMES);
+    }
 }

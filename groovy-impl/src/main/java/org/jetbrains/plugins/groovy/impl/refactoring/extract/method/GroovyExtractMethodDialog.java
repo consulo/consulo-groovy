@@ -33,6 +33,7 @@ import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.IdeBorderFactory;
 import consulo.ui.ex.awt.Splitter;
 import consulo.ui.ex.awt.ValidationInfo;
+import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.HashingStrategy;
 import jakarta.annotation.Nonnull;
@@ -72,6 +73,7 @@ public class GroovyExtractMethodDialog extends DialogWrapper {
     private JLabel myNameLabel;
     private MethodSignatureComponent mySignature;
     private ComboBoxVisibilityPanel<String> myVisibilityPanel;
+    private JPanel myVisibilityHolder;
     private Splitter mySplitter;
     private JCheckBox myForceReturnCheckBox;
     private ParameterTablePanel myParameterTablePanel;
@@ -235,6 +237,8 @@ public class GroovyExtractMethodDialog extends DialogWrapper {
 
         myNameField = new EditorTextField("", myProject, GroovyFileType.INSTANCE);
         myVisibilityPanel = new GroovyComboboxVisibilityPanel();
+        myVisibilityHolder = new JPanel(new BorderLayout());
+        myVisibilityHolder.add(TargetAWT.to(myVisibilityPanel.getComponent()), BorderLayout.CENTER);
 
         String visibility = GroovyApplicationSettings.getInstance().EXTRACT_METHOD_VISIBILITY;
         if (visibility == null) {
