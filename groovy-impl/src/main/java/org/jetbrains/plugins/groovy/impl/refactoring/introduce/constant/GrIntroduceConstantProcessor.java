@@ -26,9 +26,8 @@ import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.util.collection.ArrayUtil;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -50,6 +49,7 @@ import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author Max Medvedev
@@ -72,10 +72,20 @@ public class GrIntroduceConstantProcessor {
       return null;
     }
 
-    if (checkErrors(targetClass)) {
+    if (showErrors(targetClass)) {
       return null;
     }
 
+    return doRun(targetClass);
+  }
+
+  /**
+   * {@link #run()} without {@link #showErrors}, for a caller which makes the checks itself before the write action: {@link #showErrors},
+   * then {@link #askFieldExists} when {@link #findExistingField} finds a field.
+   */
+  @Nonnull
+  @RequiredWriteAction
+  protected GrField doRun(@Nonnull PsiClass targetClass) {
     GrVariableDeclaration declaration = addDeclaration(targetClass);
     GrField field = (GrField)declaration.getVariables()[0];
 
@@ -138,35 +148,55 @@ public class GrIntroduceConstantProcessor {
     return added;
   }
 
+  /**
+   * Says why the constant cannot be introduced. It asks nothing, so it does not wait for the user.
+   *
+   * @return whether there was something to say
+   */
   @RequiredUIAccess
-  protected boolean checkErrors(@Nonnull PsiClass targetClass) {
-    String fieldName = settings.getName();
-    LocalizeValue errorString = check(targetClass, fieldName);
-
-    if (errorString.isNotEmpty()) {
-      CommonRefactoringUtil.showErrorMessage(
-        GrIntroduceConstantHandler.REFACTORING_NAME,
-        RefactoringLocalize.cannotPerformRefactoringWithReason(errorString),
-		HelpID.INTRODUCE_CONSTANT,
-        context.getProject()
-      );
-      return true;
+  protected boolean showErrors(@Nonnull PsiClass targetClass) {
+    LocalizeValue errorString = check(targetClass, settings.getName());
+    if (errorString.isEmpty()) {
+      return false;
     }
 
-    PsiField oldField = targetClass.findFieldByName(fieldName, true);
-    if (oldField != null) {
-      LocalizeValue message = RefactoringLocalize.fieldExists(fieldName, oldField.getContainingClass().getQualifiedName());
-      int answer = Messages.showYesNoDialog(
-        context.getProject(),
-        message.get(),
-        GrIntroduceConstantHandler.REFACTORING_NAME.get(),
-        UIUtil.getWarningIcon()
-      );
-      if (answer != Messages.YES) {
-        return true;
-      }
-    }
-    return false;
+    CommonRefactoringUtil.showErrorMessage(
+      GrIntroduceConstantHandler.REFACTORING_NAME,
+      RefactoringLocalize.cannotPerformRefactoringWithReason(errorString),
+      HelpID.INTRODUCE_CONSTANT,
+      context.getProject()
+    );
+    return true;
+  }
+
+  /**
+   * @return the field which already has the name of the constant, in the target class or in one of its bases
+   */
+  @Nullable
+  @RequiredReadAction
+  protected PsiField findExistingField(@Nonnull PsiClass targetClass) {
+    return targetClass.findFieldByName(settings.getName(), true);
+  }
+
+  /**
+   * The question about {@link #findExistingField}, asked without waiting for the answer: for a caller which is not in a write action
+   * yet, so that nothing waits for the user under the write lock.
+   *
+   * @return whether the constant is introduced all the same
+   */
+  @Nonnull
+  @RequiredUIAccess
+  protected CompletableFuture<Boolean> askFieldExists(@Nonnull PsiField oldField) {
+    return MessageBoxes.yesNo()
+      .asWarning()
+      .title(GrIntroduceConstantHandler.REFACTORING_NAME)
+      .text(fieldExistsMessage(oldField))
+      .showAsync(context.getProject());
+  }
+
+  @Nonnull
+  private LocalizeValue fieldExistsMessage(@Nonnull PsiField oldField) {
+    return RefactoringLocalize.fieldExists(settings.getName(), oldField.getContainingClass().getQualifiedName());
   }
 
   @RequiredReadAction

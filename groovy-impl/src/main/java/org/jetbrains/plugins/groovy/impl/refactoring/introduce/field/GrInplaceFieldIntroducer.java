@@ -1,5 +1,6 @@
+// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 /*
- * Copyright 2000-2015 JetBrains s.r.o.
+ * Copyright 2013-2026 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -22,19 +23,25 @@ import com.intellij.java.language.psi.PsiField;
 import com.intellij.java.language.psi.PsiModifier;
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.annotation.access.RequiredWriteAction;
-import consulo.application.Result;
-import consulo.language.editor.WriteCommandAction;
+import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.editor.refactoring.introduce.inplace.KeyboardComboSwitcher;
 import consulo.language.editor.refactoring.introduce.inplace.OccurrencesChooser;
+import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.ui.ex.awt.NonFocusableCheckBox;
+import consulo.localize.LocalizeValue;
+import consulo.ui.CheckBox;
+import consulo.ui.ComboBox;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.LabeledBuilder;
+import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
+import consulo.util.collection.SmartList;
 import org.jetbrains.plugins.groovy.impl.refactoring.GroovyNameSuggestionUtil;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrAbstractInplaceIntroducer;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrFinalListener;
@@ -48,9 +55,8 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefini
 import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jetbrains.plugins.groovy.refactoring.introduce.StringPartInfo;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 
@@ -59,12 +65,13 @@ import java.util.List;
  */
 public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntroduceFieldSettings> {
     private final EnumSet<GrIntroduceFieldSettings.Init> myApplicablePlaces;
-    private GrInplaceIntroduceFieldPanel myPanel;
+    private @Nullable GrInplaceIntroduceFieldPanel myPanel;
     private final GrFinalListener finalListener;
     private final String[] mySuggestedNames;
     private boolean myIsStatic;
-    private final GrVariable myLocalVar;
+    private final @Nullable GrVariable myLocalVar;
 
+    @RequiredUIAccess
     @RequiredReadAction
     public GrInplaceFieldIntroducer(GrIntroduceContext context, OccurrencesChooser.ReplaceChoice choice) {
         super(IntroduceFieldHandler.REFACTORING_NAME.get(), choice, context);
@@ -74,8 +81,7 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
         myLocalVar = GrIntroduceHandlerBase.resolveLocalVar(context);
         if (myLocalVar != null) {
             //myLocalVariable = myLocalVar;
-            List<String> result = new ArrayList<>();
-            result.add(myLocalVar.getName());
+            List<String> result = new SmartList<>(myLocalVar.getName());
 
             GrExpression initializer = myLocalVar.getInitializerGroovy();
             if (initializer != null) {
@@ -96,35 +102,37 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
         myApplicablePlaces = getApplicableInitPlaces();
     }
 
-    @Nullable
     @Override
-    protected PsiElement checkLocalScope() {
+    @RequiredReadAction
+    protected @Nullable PsiElement checkLocalScope() {
         GrVariable variable = getVariable();
         if (variable instanceof PsiField field) {
             return field.getContainingClass();
         }
-        else if (variable.getContainingFile() instanceof GroovyFile file) {
-            return file.getScriptClass();
-        }
         else {
-            return null;
+            PsiFile file = variable.getContainingFile();
+            if (file instanceof GroovyFile groovyFile) {
+                return groovyFile.getScriptClass();
+            }
+            else {
+                return null;
+            }
         }
     }
 
     @Override
-    @RequiredWriteAction
-    protected GrVariable runRefactoring(GrIntroduceContext context, GrIntroduceFieldSettings settings, boolean processUsages) {
-        GrIntroduceFieldProcessor processor = new GrIntroduceFieldProcessor(context, settings);
-        return processUsages ? processor.run() : processor.insertField((PsiClass) context.getScope()).getVariables()[0];
+    protected @Nullable GrVariable runRefactoring(GrIntroduceContext context, GrIntroduceFieldSettings settings, boolean processUsages) {
+        return refactorInWriteAction(() -> {
+            GrIntroduceFieldProcessor processor = new GrIntroduceFieldProcessor(context, settings);
+            return processUsages ? processor.run()
+                : processor.insertField((PsiClass) context.getScope()).getVariables()[0];
+        });
     }
 
-    @Nullable
     @Override
-    protected GrIntroduceFieldSettings getInitialSettingsForInplace(
-        @Nonnull final GrIntroduceContext context,
-        @Nonnull final OccurrencesChooser.ReplaceChoice choice,
-        final String[] names
-    ) {
+    protected @Nullable GrIntroduceFieldSettings getInitialSettingsForInplace(GrIntroduceContext context,
+                                                                              OccurrencesChooser.ReplaceChoice choice,
+                                                                              String[] names) {
         return new GrIntroduceFieldSettings() {
             @Override
             public boolean declareFinal() {
@@ -168,9 +176,8 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
                 return myLocalVar != null;
             }
 
-            @Nullable
             @Override
-            public String getName() {
+            public @Nullable String getName() {
                 return names[0];
             }
 
@@ -179,16 +186,15 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
                 return context.getVar() != null || choice == OccurrencesChooser.ReplaceChoice.ALL;
             }
 
-            @Nullable
             @Override
-            public PsiType getSelectedType() {
+            public @Nullable PsiType getSelectedType() {
                 GrExpression expression = context.getExpression();
                 GrVariable var = context.getVar();
                 StringPartInfo stringPart = context.getStringPart();
-                return var != null ? var.getDeclaredType()
-                    : expression != null ? expression.getType()
-                    : stringPart != null ? stringPart.getLiteral().getType()
-                    : null;
+                return var != null ? var.getDeclaredType() :
+                    expression != null ? expression.getType() :
+                    stringPart != null ? stringPart.getLiteral().getType() :
+                    null;
             }
         };
     }
@@ -198,12 +204,12 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
         return new GrIntroduceFieldSettings() {
             @Override
             public boolean declareFinal() {
-                return myPanel.isFinal();
+                return myPanel != null && myPanel.isFinal();
             }
 
             @Override
             public Init initializeIn() {
-                return myPanel.getInitPlace();
+                return myPanel != null ? myPanel.getInitPlace() : Init.FIELD_DECLARATION;
             }
 
             @Override
@@ -221,9 +227,8 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
                 return myLocalVar != null;
             }
 
-            @Nullable
             @Override
-            public String getName() {
+            public @Nullable String getName() {
                 return getInputName();
             }
 
@@ -232,9 +237,8 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
                 return isReplaceAllOccurrences();
             }
 
-            @Nullable
             @Override
-            public PsiType getSelectedType() {
+            public @Nullable PsiType getSelectedType() {
                 return GrInplaceFieldIntroducer.this.getSelectedType();
             }
         };
@@ -251,44 +255,55 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
     }
 
     @Override
-    protected void saveSettings(@Nonnull GrVariable variable) {
+    protected void saveSettings(GrVariable variable) {
+
     }
 
     @Override
-    protected void restoreState(@Nonnull GrVariable psiField) {
+    @RequiredUIAccess
+    protected void restoreState(GrVariable psiField) {
         myIsStatic = psiField.hasModifierProperty(PsiModifier.STATIC);
 
         super.restoreState(psiField);
     }
 
-    @Nullable
     @Override
-    protected JComponent getComponent() {
-        myPanel = new GrInplaceIntroduceFieldPanel();
-        return myPanel.getRootPane();
+    @RequiredUIAccess
+    protected @Nullable Component getComponent() {
+        GrInplaceIntroduceFieldPanel panel = new GrInplaceIntroduceFieldPanel();
+        myPanel = panel;
+        return panel.getRootPane();
     }
 
+    @RequiredReadAction
     private EnumSet<GrIntroduceFieldSettings.Init> getApplicableInitPlaces() {
-        GrIntroduceContext context = getContext();
-        PsiElement[] occurrences = getOccurrences();
+        return getApplicableInitPlaces(getContext(), isReplaceAllOccurrences());
+    }
+
+    @RequiredReadAction
+    public static EnumSet<GrIntroduceFieldSettings.Init> getApplicableInitPlaces(GrIntroduceContext context,
+                                                                                 boolean replaceAllOccurrences) {
         EnumSet<GrIntroduceFieldSettings.Init> result = EnumSet.noneOf(GrIntroduceFieldSettings.Init.class);
 
-        if (context.getExpression() != null ||
-            context.getVar() != null && context.getVar().getInitializerGroovy() != null ||
-            context.getStringPart() != null) {
-            result.add(GrIntroduceFieldSettings.Init.FIELD_DECLARATION);
-        }
-
         if (!(context.getScope() instanceof GroovyScriptClass || context.getScope() instanceof GroovyFileBase)) {
+            if (context.getExpression() != null ||
+                context.getVar() != null && context.getVar().getInitializerGroovy() != null ||
+                context.getStringPart() != null) {
+                result.add(GrIntroduceFieldSettings.Init.FIELD_DECLARATION);
+            }
             result.add(GrIntroduceFieldSettings.Init.CONSTRUCTOR);
         }
 
         PsiElement scope = context.getScope();
+        if (scope instanceof GroovyScriptClass) {
+            scope = scope.getContainingFile();
+        }
 
-        if (isReplaceAllOccurrences()) {
+        if (replaceAllOccurrences || context.getExpression() != null) {
+            PsiElement[] occurrences = replaceAllOccurrences ? context.getOccurrences() : new PsiElement[]{context.getExpression()};
             PsiElement parent = PsiTreeUtil.findCommonParent(occurrences);
             PsiElement container = GrIntroduceHandlerBase.getEnclosingContainer(parent);
-            if (container != null) {
+            if (container != null && PsiTreeUtil.isAncestor(scope, container, false)) {
                 PsiElement anchor = GrIntroduceHandlerBase.findAnchor(occurrences, container);
                 if (anchor != null) {
                     result.add(GrIntroduceFieldSettings.Init.CUR_METHOD);
@@ -304,45 +319,55 @@ public class GrInplaceFieldIntroducer extends GrAbstractInplaceIntroducer<GrIntr
     }
 
     public class GrInplaceIntroduceFieldPanel {
-        private JPanel myRootPane;
-        private JComboBox myInitCB;
-        private NonFocusableCheckBox myDeclareFinalCB;
-        private JComponent myPreview;
+        private final VerticalLayout myRootPane;
+        private final ComboBox<GrIntroduceFieldSettings.Init> myInitCB;
+        private final CheckBox myDeclareFinalCB;
+        private final Component myPreview;
 
+        @RequiredUIAccess
         public GrInplaceIntroduceFieldPanel() {
+            myPreview = getPreviewComponent();
+
+            myInitCB = ComboBox.create(myApplicablePlaces);
+            myInitCB.setTextRenderer(place -> place != null ? LocalizeValue.localizeTODO(place.toString()) : LocalizeValue.empty());
+            if (!myApplicablePlaces.isEmpty()) {
+                myInitCB.setValue(myApplicablePlaces.iterator().next(), false);
+            }
+
+            myDeclareFinalCB = CheckBox.create(RefactoringLocalize.declareFinal(), false);
+            myDeclareFinalCB.setFocusable(false);
+
+            myRootPane = VerticalLayout.create();
+            myRootPane.add(myPreview);
+            myRootPane.add(LabeledBuilder.filled(GroovyRefactoringLocalize.initializeInLabel(), myInitCB));
+            myRootPane.add(myDeclareFinalCB);
 
             KeyboardComboSwitcher.setupActions(myInitCB, myProject);
 
-            for (GrIntroduceFieldSettings.Init place : myApplicablePlaces) {
-                myInitCB.addItem(place);
-            }
-
-            myDeclareFinalCB.addActionListener(e -> new WriteCommandAction(myProject, getCommandName(), getCommandName()) {
-                @Override
-                protected void run(@Nonnull Result result) throws Throwable {
+            myDeclareFinalCB.addValueListener(event -> CommandProcessor.getInstance().newCommand()
+                .project(myProject)
+                .name(LocalizeValue.ofNullable(getCommandName()))
+                .groupId(getCommandName())
+                .inWriteAction()
+                .run(() -> {
                     PsiDocumentManager.getInstance(myProject).commitDocument(myEditor.getDocument());
                     GrVariable variable = getVariable();
                     if (variable != null) {
-                        finalListener.perform(myDeclareFinalCB.isSelected(), variable);
+                        finalListener.perform(myDeclareFinalCB.getValue(), variable);
                     }
-                }
-            }.execute());
+                }));
         }
 
-        public JPanel getRootPane() {
+        public Component getRootPane() {
             return myRootPane;
         }
 
-        public GrIntroduceFieldSettings.Init getInitPlace() {
-            return (GrIntroduceFieldSettings.Init) myInitCB.getSelectedItem();
+        public GrIntroduceFieldSettings.@Nullable Init getInitPlace() {
+            return myInitCB.getValue();
         }
 
         public boolean isFinal() {
-            return myDeclareFinalCB.isSelected();
-        }
-
-        private void createUIComponents() {
-            myPreview = getPreviewComponent();
+            return myDeclareFinalCB.getValue();
         }
     }
 }

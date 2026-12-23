@@ -370,7 +370,7 @@ public class GrIntroduceConstantDialog extends RefactoringDialogDescriptor
                 myProject
             );
             if (newClass != null) {
-                finishOK(targetClassInfo, targetClassName);
+                finishOKUnlessFieldExists(newClass, targetClassInfo, targetClassName);
                 return;
             }
             UIAccess uiAccess = UIAccess.current();
@@ -387,7 +387,37 @@ public class GrIntroduceConstantDialog extends RefactoringDialogDescriptor
                 }, uiAccess);
             return;
         }
-        finishOK(new TargetClassInfo(myDefaultTargetClass), targetClassName);
+        finishOKUnlessFieldExists(myDefaultTargetClass, new TargetClassInfo(myDefaultTargetClass), targetClassName);
+    }
+
+    /**
+     * A class which exists may already have a field of the name of the constant: the user is asked here, before the refactoring
+     * takes the write lock.
+     */
+    @RequiredUIAccess
+    private void finishOKUnlessFieldExists(PsiClass targetClass, TargetClassInfo targetClassInfo, String targetClassName) {
+        String name = getName();
+        PsiField oldField = name == null ? null : targetClass.findFieldByName(name, true);
+        if (oldField == null) {
+            finishOK(targetClassInfo, targetClassName);
+            return;
+        }
+        PsiClass fieldClass = oldField.getContainingClass();
+        MessageBoxes.yesNo()
+            .asWarning()
+            .title(GrIntroduceConstantHandler.REFACTORING_NAME)
+            .text(RefactoringLocalize.fieldExists(name, fieldClass == null ? "" : fieldClass.getQualifiedName()))
+            .showAsync(myProject)
+            .thenAcceptAsync(yes -> {
+                if (Boolean.TRUE.equals(yes)) {
+                    finishOK(targetClassInfo, targetClassName);
+                }
+            }, UIAccess.current())
+            .whenComplete((result, error) -> {
+                if (error != null) {
+                    LOG.error(error);
+                }
+            });
     }
 
     @RequiredUIAccess

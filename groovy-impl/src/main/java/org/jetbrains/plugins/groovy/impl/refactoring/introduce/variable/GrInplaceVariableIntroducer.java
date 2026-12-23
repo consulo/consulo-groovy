@@ -1,5 +1,6 @@
+// Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 /*
- * Copyright 2000-2015 JetBrains s.r.o.
+ * Copyright 2013-2026 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,19 +20,20 @@ import com.intellij.java.impl.refactoring.util.CanonicalTypes;
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.application.Result;
-import consulo.language.editor.WriteCommandAction;
 import consulo.language.editor.refactoring.introduce.inplace.OccurrencesChooser;
+import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.template.TemplateBuilder;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
+import consulo.localize.LocalizeValue;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.Space;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.Shortcut;
-import consulo.ui.ex.awt.NonFocusableCheckBox;
-import consulo.ui.ex.keymap.Keymap;
-import consulo.ui.ex.keymap.KeymapManager;
 import consulo.ui.ex.keymap.util.KeymapUtil;
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
+import consulo.ui.layout.VerticalLayout;
+import consulo.undoRedo.CommandProcessor;
 import org.jetbrains.plugins.groovy.impl.refactoring.GroovyNameSuggestionUtil;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrAbstractInplaceIntroducer;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrFinalListener;
@@ -39,177 +41,177 @@ import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceContex
 import org.jetbrains.plugins.groovy.impl.settings.GroovyApplicationSettings;
 import org.jetbrains.plugins.groovy.impl.template.expressions.ChooseTypeExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifier;
+import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifierList;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
+import org.jetbrains.plugins.groovy.lang.psi.api.types.GrTypeElement;
 import org.jetbrains.plugins.groovy.lang.psi.expectedTypes.SupertypeConstraint;
 import org.jetbrains.plugins.groovy.lang.psi.expectedTypes.TypeConstraint;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jetbrains.plugins.groovy.refactoring.introduce.StringPartInfo;
-
-import javax.swing.*;
-import java.awt.*;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Max Medvedev
  * @since 2013-10-29
  */
 public abstract class GrInplaceVariableIntroducer extends GrAbstractInplaceIntroducer<GroovyIntroduceVariableSettings> {
-  private JCheckBox myCanBeFinalCb;
+    private @Nullable CheckBox myCanBeFinalCb;
 
-  public GrInplaceVariableIntroducer(String title,
-                                     OccurrencesChooser.ReplaceChoice replaceChoice,
-                                     GrIntroduceContext context) {
-    super(title, replaceChoice, context);
-    setAdvertisementText(getAdvertisementText());
-  }
-
-  @Nullable
-  private static String getAdvertisementText() {
-    Keymap keymap = KeymapManager.getInstance().getActiveKeymap();
-    Shortcut[] shortcuts = keymap.getShortcuts("PreviousTemplateVariable");
-    if (shortcuts.length > 0) {
-      return "Press " + KeymapUtil.getShortcutText(shortcuts[0]) + " to change type";
+    @RequiredUIAccess
+    public GrInplaceVariableIntroducer(String title,
+                                       OccurrencesChooser.ReplaceChoice replaceChoice,
+                                       GrIntroduceContext context) {
+        super(title, replaceChoice, context);
+        setAdvertisementText(getAdvertisementText());
     }
-    return null;
-  }
 
-  @Override
-  protected String getActionName() {
-    return GrIntroduceVariableHandler.REFACTORING_NAME.get();
-  }
-
-  @Override
-  protected String[] suggestNames(boolean replaceAll, @Nullable GrVariable variable) {
-    return GroovyNameSuggestionUtil.suggestVariableNames(getContext().getExpression(), new GroovyVariableValidator(getContext()));
-  }
-
-  @Override
-  protected JComponent getComponent() {
-    myCanBeFinalCb = new NonFocusableCheckBox("Declare final");
-    myCanBeFinalCb.setSelected(false);
-    myCanBeFinalCb.setMnemonic('f');
-    final GrFinalListener finalListener = new GrFinalListener(myEditor);
-    myCanBeFinalCb.addActionListener(e -> new WriteCommandAction(myProject, getCommandName(), getCommandName()) {
-      @Override
-      protected void run(@Nonnull Result result) throws Throwable {
-        PsiDocumentManager.getInstance(myProject).commitDocument(myEditor.getDocument());
-        GrVariable variable = getVariable();
-        if (variable != null) {
-          finalListener.perform(myCanBeFinalCb.isSelected(), variable);
+    private static @Nullable String getAdvertisementText() {
+        Shortcut shortcut = KeymapUtil.getPrimaryShortcut("PreviousTemplateVariable");
+        if (shortcut != null) {
+            return "Press " + KeymapUtil.getShortcutText(shortcut) + " to change type";
         }
-      }
-    }.execute());
-    JPanel panel = new JPanel(new GridBagLayout());
-    panel.setBorder(null);
-
-    if (myCanBeFinalCb != null) {
-      panel.add(myCanBeFinalCb, new GridBagConstraints(0, 1, 1, 1, 1, 0, GridBagConstraints.NORTHWEST,
-                                                       GridBagConstraints.HORIZONTAL, new Insets(5, 5, 5, 5), 0, 0));
+        return null;
     }
 
-    panel.add(Box.createVerticalBox(), new GridBagConstraints(0, 2, 1, 1, 1, 1, GridBagConstraints.NORTHWEST,
-                                                              GridBagConstraints.BOTH, new Insets(0, 0, 0, 0), 0, 0));
+    @Override
+    protected String getActionName() {
+        return GrIntroduceVariableHandler.REFACTORING_NAME.get();
+    }
 
-    return panel;
-  }
+    @Override
+    protected String[] suggestNames(boolean replaceAll, @Nullable GrVariable variable) {
+        return GroovyNameSuggestionUtil.suggestVariableNames(getContext().getExpression(), new GroovyVariableValidator(getContext()));
+    }
 
-  @Nullable
-  @Override
-  @RequiredReadAction
-  protected GroovyIntroduceVariableSettings getInitialSettingsForInplace(@Nonnull final GrIntroduceContext context,
-                                                                         @Nonnull final OccurrencesChooser.ReplaceChoice choice,
-                                                                         final String[] names) {
-    return new GroovyIntroduceVariableSettings() {
-      private final CanonicalTypes.Type myType;
+    @Override
+    @RequiredUIAccess
+    protected Component getComponent() {
+        CheckBox canBeFinalCb = CheckBox.create(RefactoringLocalize.declareFinal(), false);
+        canBeFinalCb.setFocusable(false);
+        myCanBeFinalCb = canBeFinalCb;
+        GrFinalListener finalListener = new GrFinalListener(myEditor);
+        canBeFinalCb.addValueListener(event -> CommandProcessor.getInstance().newCommand()
+            .project(myProject)
+            .name(LocalizeValue.ofNullable(getCommandName()))
+            .groupId(getCommandName())
+            .inWriteAction()
+            .run(() -> {
+                PsiDocumentManager.getInstance(myProject).commitDocument(myEditor.getDocument());
+                GrVariable variable = getVariable();
+                if (variable != null) {
+                    finalListener.perform(canBeFinalCb.getValue(), variable);
+                }
+            }));
+        VerticalLayout panel = VerticalLayout.create();
+        panel.add(canBeFinalCb);
+        panel.paddingBuilder().allSet(Space.SMALL).apply();
 
-      {
-        GrExpression expression = context.getExpression();
-        StringPartInfo stringPart = context.getStringPart();
-        GrVariable var = context.getVar();
-        PsiType type = expression != null ? expression.getType()
-          : var != null ? var.getType()
-          : stringPart != null ? stringPart.getLiteral().getType() : null;
-        myType = type != null && !PsiType.NULL.equals(type) ? CanonicalTypes.createTypeWrapper(type) : null;
-      }
+        return panel;
+    }
 
-      @Override
-      public boolean isDeclareFinal() {
-        return myCanBeFinalCb != null && myCanBeFinalCb.isSelected();
-      }
+    @Override
+    @RequiredReadAction
+    protected @Nullable GroovyIntroduceVariableSettings getInitialSettingsForInplace(GrIntroduceContext context,
+                                                                                     OccurrencesChooser.ReplaceChoice choice,
+                                                                                     String[] names) {
+        return new GroovyIntroduceVariableSettings() {
+            private final CanonicalTypes.@Nullable Type myType;
 
-      @Nullable
-      @Override
-      public String getName() {
-        return names[0];
-      }
+            {
+                GrExpression expression = context.getExpression();
+                StringPartInfo stringPart = context.getStringPart();
+                GrVariable var = context.getVar();
+                PsiType type = expression != null ? expression.getType() :
+                    var != null ? var.getType() :
+                    stringPart != null ? stringPart.getLiteral().getType() :
+                    null;
+                myType = type != null && !PsiType.NULL.equals(type) ? CanonicalTypes.createTypeWrapper(type) : null;
+            }
 
-      @Override
-      public boolean replaceAllOccurrences() {
-        return choice == OccurrencesChooser.ReplaceChoice.ALL;
-      }
+            @Override
+            public boolean isDeclareFinal() {
+                return myCanBeFinalCb != null ? myCanBeFinalCb.getValue() : false;
+            }
 
-      @Nullable
-      @Override
-      public PsiType getSelectedType() {
-        return myType != null ? myType.getType(context.getPlace(), context.getPlace().getManager()) : null;
-      }
-    };
-  }
+            @Override
+            public @Nullable String getName() {
+                return names[0];
+            }
 
-  @Override
-  @RequiredWriteAction
-  protected void addAdditionalVariables(TemplateBuilder builder) {
-    GrVariable variable = getVariable();
-    assert variable != null && variable.getInitializerGroovy() != null;
-    PsiType initializerType = variable.getInitializerGroovy().getType();
-    TypeConstraint[] constraints = initializerType != null && !initializerType.equals(PsiType.NULL) ? new
-      SupertypeConstraint[]{SupertypeConstraint.create(initializerType)} : TypeConstraint.EMPTY_ARRAY;
-    ChooseTypeExpression typeExpression = new ChooseTypeExpression(constraints,
-                                                                   variable.getManager(),
-                                                                   variable.getResolveScope(),
-                                                                   true,
-                                                                   GroovyApplicationSettings.getInstance().INTRODUCE_LOCAL_SELECT_DEF);
-    PsiElement element = variable.getTypeElementGroovy() != null
-      ? variable.getTypeElementGroovy()
-      : PsiUtil.findModifierInList(variable.getModifierList(), GrModifier.DEF);
-    builder.replaceElement(element, "Variable_type", typeExpression, true, true);
-  }
+            @Override
+            public boolean replaceAllOccurrences() {
+                return choice == OccurrencesChooser.ReplaceChoice.ALL;
+            }
 
-  @Override
-  protected GroovyIntroduceVariableSettings getSettings() {
-    return new GroovyIntroduceVariableSettings() {
-      @Override
-      public boolean isDeclareFinal() {
-        return myCanBeFinalCb.isSelected();
-      }
+            @Override
+            public @Nullable PsiType getSelectedType() {
+                return myType != null ? myType.getType(context.getPlace(), context.getPlace().getManager()) : null;
+            }
+        };
+    }
 
-      @Nullable
-      @Override
-      public String getName() {
-        return GrInplaceVariableIntroducer.this.getInputName();
-      }
+    @Override
+    @RequiredWriteAction
+    protected void addAdditionalVariables(TemplateBuilder builder) {
+        GrVariable variable = getVariable();
+        assert variable != null && variable.getInitializerGroovy() != null;
+        PsiType initializerType = variable.getInitializerGroovy().getType();
+        TypeConstraint[] constraints = initializerType != null && !initializerType.equals(PsiType.NULL)
+            ? new SupertypeConstraint[]{SupertypeConstraint.create(initializerType)}
+            : TypeConstraint.EMPTY_ARRAY;
+        ChooseTypeExpression typeExpression = new ChooseTypeExpression(constraints, variable.getManager(), variable.getResolveScope(), true,
+            GroovyApplicationSettings.getInstance().INTRODUCE_LOCAL_SELECT_DEF);
+        PsiElement element = getTypeElementOrDef(variable);
+        if (element == null) {
+            return;
+        }
+        builder.replaceElement(element, "Variable_type", typeExpression, true, true);
+    }
 
-      @Override
-      public boolean replaceAllOccurrences() {
-        return isReplaceAllOccurrences();
-      }
+    private static @Nullable PsiElement getTypeElementOrDef(GrVariable variable) {
+        GrTypeElement typeElement = variable.getTypeElementGroovy();
+        if (typeElement != null) {
+            return typeElement;
+        }
 
-      @Nullable
-      @Override
-      public PsiType getSelectedType() {
-        return GrInplaceVariableIntroducer.this.getSelectedType();
-      }
-    };
-  }
+        GrModifierList modifierList = variable.getModifierList();
+        return modifierList != null ? PsiUtil.findModifierInList(modifierList, GrModifier.DEF) : null;
+    }
 
-  @Override
-  protected void saveSettings(@Nonnull GrVariable variable) {
-    GroovyApplicationSettings.getInstance().INTRODUCE_LOCAL_SELECT_DEF = variable.getDeclaredType() == null;
-  }
+    @Override
+    protected GroovyIntroduceVariableSettings getSettings() {
+        return new GroovyIntroduceVariableSettings() {
+            @Override
+            public boolean isDeclareFinal() {
+                return myCanBeFinalCb != null && myCanBeFinalCb.getValue();
+            }
 
-  @Override
-  @RequiredReadAction
-  protected int getCaretOffset() {
-    return getVariable().getNameIdentifierGroovy().getTextRange().getEndOffset();
-  }
+            @Override
+            public @Nullable String getName() {
+                return GrInplaceVariableIntroducer.this.getInputName();
+            }
+
+            @Override
+            public boolean replaceAllOccurrences() {
+                return isReplaceAllOccurrences();
+            }
+
+            @Override
+            public @Nullable PsiType getSelectedType() {
+                return GrInplaceVariableIntroducer.this.getSelectedType();
+            }
+        };
+    }
+
+    @Override
+    protected void saveSettings(GrVariable variable) {
+        GroovyApplicationSettings.getInstance().INTRODUCE_LOCAL_SELECT_DEF = variable.getDeclaredType() == null;
+    }
+
+    @Override
+    @RequiredReadAction
+    protected int getCaretOffset() {
+        return getVariable().getNameIdentifierGroovy().getTextRange().getEndOffset();
+    }
 }
