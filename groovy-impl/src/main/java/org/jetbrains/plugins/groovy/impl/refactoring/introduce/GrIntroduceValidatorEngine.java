@@ -16,7 +16,7 @@
 package org.jetbrains.plugins.groovy.impl.refactoring.introduce;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.language.editor.refactoring.ui.ConflictsDialog;
+import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
@@ -31,6 +31,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefini
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
 
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author Maxim.Medvedev
@@ -46,22 +47,14 @@ public class GrIntroduceValidatorEngine implements GrIntroduceHandlerBase.Valida
 
     @Override
     @RequiredUIAccess
-    public boolean isOK(GrIntroduceDialog dialog) {
-        GrIntroduceSettings settings = dialog.getSettings();
-        if (settings == null) {
-            return false;
-        }
+    public CompletableFuture<Boolean> isOKAsync(GrIntroduceSettings settings) {
         String varName = settings.getName();
         boolean allOccurrences = settings.replaceAllOccurrences();
         MultiMap<PsiElement, LocalizeValue> conflicts = isOKImpl(varName, allOccurrences);
-        return conflicts.size() <= 0 || reportConflicts(conflicts, getProject());
-    }
-
-    @RequiredUIAccess
-    private static boolean reportConflicts(MultiMap<PsiElement, LocalizeValue> conflicts, Project project) {
-        ConflictsDialog conflictsDialog = new ConflictsDialog(project, conflicts);
-        conflictsDialog.show();
-        return conflictsDialog.isOK();
+        if (conflicts.isEmpty()) {
+            return CompletableFuture.completedFuture(Boolean.TRUE);
+        }
+        return new ConflictsDialogDescriptor(getProject(), conflicts).showAsync();
     }
 
     @RequiredReadAction

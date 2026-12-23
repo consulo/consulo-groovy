@@ -31,7 +31,7 @@ import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.action.RefactoringActionHandler;
 import consulo.language.editor.refactoring.introduce.IntroduceTargetChooser;
-import consulo.language.editor.refactoring.ui.ConflictsDialog;
+import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
@@ -42,6 +42,7 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.MultiMap;
@@ -73,6 +74,7 @@ import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /**
@@ -129,29 +131,42 @@ public class GroovyExtractMethodHandler implements RefactoringActionHandler {
 
     @RequiredUIAccess
     private void invokeImpl(Project project, Editor editor, PsiFile file, int startOffset, int endOffset) {
+        InitialInfo initialInfo;
         try {
-            InitialInfo initialInfo = GroovyExtractChooser.invoke(project, editor, file, startOffset, endOffset, true);
-
-            if (findConflicts(initialInfo)) {
-                return;
-            }
-
-            performRefactoring(initialInfo, editor);
+            initialInfo = GroovyExtractChooser.invoke(project, editor, file, startOffset, endOffset, true);
         }
         catch (GrRefactoringError e) {
-            CommonRefactoringUtil.showErrorHint(
-                project,
-                editor,
-                LocalizeValue.ofNullable(e.getMessage()),
-                REFACTORING_NAME,
-                HelpID.EXTRACT_METHOD
-            );
+            showError(project, editor, e);
+            return;
         }
+
+        UIAccess uiAccess = UIAccess.current();
+        confirmConflicts(initialInfo).whenCompleteAsync((ok, error) -> {
+            if (!Boolean.TRUE.equals(ok)) {
+                return;
+            }
+            try {
+                performRefactoring(initialInfo, editor);
+            }
+            catch (GrRefactoringError e) {
+                showError(project, editor, e);
+            }
+        }, uiAccess);
     }
 
     @RequiredUIAccess
-    private static boolean findConflicts(InitialInfo info) {
-        //new ConflictsDialog()
+    private static void showError(Project project, Editor editor, GrRefactoringError e) {
+        CommonRefactoringUtil.showErrorHint(
+            project,
+            editor,
+            LocalizeValue.ofNullable(e.getMessage()),
+            REFACTORING_NAME,
+            HelpID.EXTRACT_METHOD
+        );
+    }
+
+    @RequiredUIAccess
+    private static CompletableFuture<Boolean> confirmConflicts(InitialInfo info) {
         final MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
 
         final PsiElement declarationOwner = info.getStatements()[0].getParent();
@@ -204,16 +219,14 @@ public class GroovyExtractMethodHandler implements RefactoringActionHandler {
         }
 
         if (conflicts.isEmpty()) {
-            return false;
+            return CompletableFuture.completedFuture(Boolean.TRUE);
         }
 
         if (Application.get().isUnitTestMode()) {
             throw new BaseRefactoringProcessor.ConflictsInTestsException(conflicts.values());
         }
 
-        ConflictsDialog dialog = new ConflictsDialog(info.getProject(), conflicts);
-        dialog.show();
-        return !dialog.isOK();
+        return new ConflictsDialogDescriptor(info.getProject(), conflicts).showAsync();
     }
 
     @RequiredUIAccess
@@ -221,27 +234,28 @@ public class GroovyExtractMethodHandler implements RefactoringActionHandler {
         PsiClass owner = PsiUtil.getContextClass(initialInfo.getStatements()[0]);
         LOG.assertTrue(owner != null);
 
-        ExtractMethodInfoHelper helper = getSettings(initialInfo, owner);
-        if (helper == null) {
-            return;
-        }
+        getSettingsAsync(initialInfo, owner).whenComplete((helper, error) -> {
+            if (helper == null) {
+                return;
+            }
 
-      CommandProcessor.getInstance().newCommand()
-          .project(helper.getProject())
-          .name(REFACTORING_NAME)
-          .inWriteAction()
-          .run(() -> {
-              createMethod(helper, owner);
-              GrStatementOwner declarationOwner = GroovyRefactoringUtil.getDeclarationOwner(helper.getStatements()[0]);
-              GrStatement realStatement = ExtractUtil.replaceStatement(declarationOwner, helper);
+            CommandProcessor.getInstance().newCommand()
+                .project(helper.getProject())
+                .name(REFACTORING_NAME)
+                .inWriteAction()
+                .run(() -> {
+                    createMethod(helper, owner);
+                    GrStatementOwner declarationOwner = GroovyRefactoringUtil.getDeclarationOwner(helper.getStatements()[0]);
+                    GrStatement realStatement = ExtractUtil.replaceStatement(declarationOwner, helper);
 
-              // move to offset
-              if (editor != null) {
-                  PsiDocumentManager.getInstance(helper.getProject()).commitDocument(editor.getDocument());
-                  editor.getSelectionModel().removeSelection();
-                  editor.getCaretModel().moveToOffset(ExtractUtil.getCaretOffset(realStatement));
-              }
-          });
+                    // move to offset
+                    if (editor != null) {
+                        PsiDocumentManager.getInstance(helper.getProject()).commitDocument(editor.getDocument());
+                        editor.getSelectionModel().removeSelection();
+                        editor.getCaretModel().moveToOffset(ExtractUtil.getCaretOffset(realStatement));
+                    }
+                });
+        });
     }
 
     @RequiredWriteAction
@@ -257,16 +271,13 @@ public class GroovyExtractMethodHandler implements RefactoringActionHandler {
         }
     }
 
-    @Nullable
+    /**
+     * @return the settings, completed on the UI thread, or null when the dialog was cancelled
+     */
     @RequiredUIAccess
-    protected ExtractMethodInfoHelper getSettings(@Nonnull InitialInfo initialInfo, PsiClass owner) {
+    protected CompletableFuture<ExtractMethodInfoHelper> getSettingsAsync(InitialInfo initialInfo, PsiClass owner) {
         GroovyExtractMethodDialog dialog = new GroovyExtractMethodDialog(initialInfo, owner);
-        dialog.show();
-        if (!dialog.isOK()) {
-            return null;
-        }
-
-        return dialog.getHelper();
+        return dialog.showAndGetAsync().thenApplyAsync(ok -> ok ? dialog.getHelper() : null, UIAccess.current());
     }
 
     @Override

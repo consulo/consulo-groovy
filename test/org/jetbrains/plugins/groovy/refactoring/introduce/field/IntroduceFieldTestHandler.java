@@ -95,12 +95,8 @@ class IntroduceFieldTestHandler extends GrIntroduceFieldHandler {
       }
 
       @Override
-      public void show() {
-      }
-
-      @Override
-      public boolean isOK() {
-        return true;
+      public java.util.concurrent.CompletableFuture<Boolean> showAndGetAsync() {
+        return java.util.concurrent.CompletableFuture.completedFuture(true);
       }
     };
   }

@@ -15,10 +15,12 @@
  */
 package org.jetbrains.plugins.groovy.impl.refactoring.introduce;
 
+import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.LinkedHashSet;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author Maxim.Medvedev
@@ -27,8 +29,11 @@ public interface GrIntroduceDialog<Settings extends GrIntroduceSettings> {
   @Nullable
   Settings getSettings();
 
-  void show();
-  boolean isOK();
+  /**
+   * @return whether the user pressed OK
+   */
+  @RequiredUIAccess
+  CompletableFuture<Boolean> showAndGetAsync();
 
   @Nonnull
   LinkedHashSet<String> suggestNames();

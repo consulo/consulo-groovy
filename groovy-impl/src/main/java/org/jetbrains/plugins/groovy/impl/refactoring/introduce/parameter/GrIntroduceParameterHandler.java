@@ -18,7 +18,6 @@ package org.jetbrains.plugins.groovy.impl.refactoring.introduce.parameter;
 import com.intellij.java.impl.ide.util.SuperMethodWarningUtil;
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorPopupHelper;
 import consulo.codeEditor.SelectionModel;
 import consulo.dataContext.DataContext;
 import consulo.document.util.TextRange;
@@ -32,8 +31,8 @@ import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.popup.JBPopup;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.refactoring.GrRefactoringError;
@@ -57,9 +56,7 @@ import static org.jetbrains.plugins.groovy.impl.refactoring.HelpID.GROOVY_INTROD
 /**
  * @author Maxim.Medvedev
  */
-public class GrIntroduceParameterHandler implements RefactoringActionHandler, MethodOrClosureScopeChooser.JBPopupOwner {
-    private JBPopup myEnclosingMethodsPopup;
-
+public class GrIntroduceParameterHandler implements RefactoringActionHandler {
     @Override
     @RequiredUIAccess
     public void invoke(@Nonnull Project project, Editor editor, PsiFile file, @Nullable DataContext dataContext) {
@@ -139,41 +136,32 @@ public class GrIntroduceParameterHandler implements RefactoringActionHandler, Me
         }
         else if (scopes.size() == 1 || Application.get().isUnitTestMode()) {
             GrParameterListOwner owner = scopes.get(0);
-            PsiElement toSearchFor;
             if (owner instanceof GrMethod method) {
-                toSearchFor = SuperMethodWarningUtil.checkSuperMethod(method, RefactoringLocalize.toRefactor());
-                if (toSearchFor == null) {
-                    return; //if it is null, refactoring was canceled
-                }
+                SuperMethodWarningUtil.checkSuperMethodAsync(method, RefactoringLocalize.toRefactor())
+                    .whenCompleteAsync((toSearchFor, error) -> {
+                        //if it is null, refactoring was canceled
+                        if (toSearchFor != null) {
+                            showDialog(new IntroduceParameterInfoImpl(initialInfo, owner, toSearchFor));
+                        }
+                    }, UIAccess.current());
             }
             else {
-                toSearchFor = MethodOrClosureScopeChooser.findVariableToUse(owner);
+                showDialog(new IntroduceParameterInfoImpl(initialInfo, owner, MethodOrClosureScopeChooser.findVariableToUse(owner)));
             }
-            showDialog(new IntroduceParameterInfoImpl(initialInfo, owner, toSearchFor));
         }
         else {
-            myEnclosingMethodsPopup = MethodOrClosureScopeChooser.create(
+            MethodOrClosureScopeChooser.show(
                 scopes,
                 editor,
-                this,
-                (owner, element) -> {
-                    showDialog(new IntroduceParameterInfoImpl(initialInfo, owner, element));
-                    return null;
-                }
+                (owner, element) -> showDialog(new IntroduceParameterInfoImpl(initialInfo, owner, element))
             );
-            EditorPopupHelper.getInstance().showPopupInBestPositionFor(editor, myEnclosingMethodsPopup);
         }
-    }
-
-    @Override
-    public JBPopup get() {
-        return myEnclosingMethodsPopup;
     }
 
     //method to hack in tests
     @RequiredUIAccess
     protected void showDialog(IntroduceParameterInfo info) {
-        new GrIntroduceParameterDialog(info).show();
+        new GrIntroduceParameterDialog(info).showAsync();
     }
 
     @Override

@@ -18,215 +18,206 @@ package org.jetbrains.plugins.groovy.impl.refactoring.introduce.variable;
 
 import com.intellij.java.impl.refactoring.HelpID;
 import com.intellij.java.language.psi.PsiType;
-import consulo.application.HelpManager;
-import consulo.language.editor.refactoring.ui.NameSuggestionsField;
-import consulo.project.Project;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.GridBag;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awt.ValidationInfo;
-import jakarta.annotation.Nonnull;
+import consulo.configurable.ConfigurationException;
+import consulo.disposer.Disposable;
+import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
+import consulo.language.editor.refactoring.localize.RefactoringLocalize;
+import consulo.language.editor.refactoring.ui.NameSuggestionsBox;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
+import consulo.language.editor.ui.EditorBox;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.HorizontalLayout;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.FormBuilder;
 import org.jetbrains.plugins.groovy.GroovyFileType;
-import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
-import org.jetbrains.plugins.groovy.lang.psi.impl.GroovyNamesUtil;
-import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringBundle;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceContext;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceDialog;
 import org.jetbrains.plugins.groovy.impl.refactoring.ui.GrTypeComboBox;
 import org.jetbrains.plugins.groovy.impl.settings.GroovyApplicationSettings;
+import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
+import org.jetbrains.plugins.groovy.lang.psi.impl.GroovyNamesUtil;
+import org.jspecify.annotations.Nullable;
 
-import jakarta.annotation.Nullable;
-import javax.swing.*;
-import java.awt.*;
 import java.util.LinkedHashSet;
+import java.util.concurrent.CompletableFuture;
 
-public class GroovyIntroduceVariableDialog extends DialogWrapper implements GrIntroduceDialog<GroovyIntroduceVariableSettings> {
-  private static final String REFACTORING_NAME = GroovyRefactoringBundle.message("introduce.variable.title");
+public class GroovyIntroduceVariableDialog extends RefactoringDialogDescriptor implements GrIntroduceDialog<GroovyIntroduceVariableSettings> {
+    private final GrExpression myExpression;
+    private final int myOccurrencesCount;
+    private final GrIntroduceVariableHandler.Validator myValidator;
+    private final GrIntroduceContext myContext;
 
-  private final Project myProject;
-  private final GrExpression myExpression;
-  private final int myOccurrencesCount;
-  private final GrIntroduceVariableHandler.Validator myValidator;
-  private final GrIntroduceContext myContext;
+    private @Nullable EditorBox myNameField;
+    private @Nullable CheckBox myCbIsFinal;
+    private @Nullable CheckBox myCbReplaceAllOccurrences;
+    private @Nullable GrTypeComboBox myTypeComboBox;
+    private boolean myOK;
 
-  private NameSuggestionsField myNameField;
-  private JCheckBox myCbIsFinal;
-  private JCheckBox myCbReplaceAllOccurrences;
-  private GrTypeComboBox myTypeComboBox;
-
-  public GroovyIntroduceVariableDialog(GrIntroduceContext context, GrIntroduceVariableHandler.Validator validator) {
-    super(context.getProject(), true);
-    myContext = context;
-    myProject = context.getProject();
-    myExpression = context.getStringPart() != null ? context.getStringPart().getLiteral() : context.getExpression();
-    myOccurrencesCount = context.getOccurrences().length;
-    myValidator = validator;
-    init();
-  }
-
-  @Override
-  protected void init() {
-    super.init();
-
-    setModal(true);
-    setTitle(REFACTORING_NAME);
-
-    myCbReplaceAllOccurrences.setFocusable(false);
-    myCbIsFinal.setFocusable(false);
-
-    myCbIsFinal.setSelected(GroovyApplicationSettings.getInstance().INTRODUCE_LOCAL_CREATE_FINALS);
-
-    // Replace occurrences
-    if (myOccurrencesCount > 1) {
-      myCbReplaceAllOccurrences.setSelected(false);
-      myCbReplaceAllOccurrences.setEnabled(true);
-      myCbReplaceAllOccurrences.setText(myCbReplaceAllOccurrences.getText() + " (" + myOccurrencesCount + " occurrences)");
-    }
-    else {
-      myCbReplaceAllOccurrences.setSelected(false);
-      myCbReplaceAllOccurrences.setEnabled(false);
+    public GroovyIntroduceVariableDialog(GrIntroduceContext context, GrIntroduceVariableHandler.Validator validator) {
+        super(context.getProject(), GroovyRefactoringLocalize.introduceVariableTitle());
+        myContext = context;
+        myExpression = context.getStringPart() != null ? context.getStringPart().getLiteral() : context.getExpression();
+        myOccurrencesCount = context.getOccurrences().length;
+        myValidator = validator;
     }
 
-    pack();
-  }
-
-  @Nullable
-  protected JComponent createCenterPanel() {
-    JPanel contentPane = new JPanel(new BorderLayout());
-    contentPane.add(createNamePanel(), BorderLayout.CENTER);
-    contentPane.add(createCBPanel(), BorderLayout.SOUTH);
-    return contentPane;
-  }
-
-  @Override
-  protected ValidationInfo doValidate() {
-    String text = getEnteredName();
-    if (!GroovyNamesUtil.isIdentifier(text)) {
-      return new ValidationInfo(GroovyRefactoringBundle.message("name.is.wrong", text), myNameField);
-    }
-    return null;
-  }
-
-  private JPanel createCBPanel() {
-    JPanel panel = new JPanel(new FlowLayout());
-    myCbIsFinal = new JCheckBox(UIUtil.replaceMnemonicAmpersand("Declare &final"));
-    panel.add(myCbIsFinal);
-    myCbReplaceAllOccurrences = new JCheckBox(UIUtil.replaceMnemonicAmpersand("Replace &all occurrences"));
-    panel.add(myCbReplaceAllOccurrences);
-    return panel;
-  }
-
-  private JPanel createNamePanel() {
-    GridBag c = new GridBag().setDefaultAnchor(GridBagConstraints.WEST).setDefaultInsets(1, 1, 1, 1);
-    JPanel namePanel = new JPanel(new GridBagLayout());
-
-    JLabel typeLabel = new JLabel(UIUtil.replaceMnemonicAmpersand("&Type:"));
-    c.nextLine().next().weightx(0).fillCellNone();
-    namePanel.add(typeLabel, c);
-
-    myTypeComboBox =
-      GrTypeComboBox.createTypeComboBoxFromExpression(myExpression, GroovyApplicationSettings.getInstance().INTRODUCE_LOCAL_SELECT_DEF);
-    c.next().weightx(1).fillCellHorizontally();
-    namePanel.add(myTypeComboBox, c);
-    typeLabel.setLabelFor(myTypeComboBox);
-
-    JLabel nameLabel = new JLabel(UIUtil.replaceMnemonicAmpersand("&Name:"));
-    c.nextLine().next().weightx(0).fillCellNone();
-    namePanel.add(nameLabel, c);
-
-    myNameField = setUpNameComboBox();
-    c.next().weightx(1).fillCellHorizontally();
-    namePanel.add(myNameField, c);
-    nameLabel.setLabelFor(myNameField);
-
-    GrTypeComboBox.registerUpDownHint(myNameField, myTypeComboBox);
-    return namePanel;
-  }
-
-  @Nullable
-  protected String getEnteredName() {
-    return myNameField.getEnteredName();
-  }
-
-  protected boolean isReplaceAllOccurrences() {
-    return myCbReplaceAllOccurrences.isSelected();
-  }
-
-  private boolean isDeclareFinal() {
-    return myCbIsFinal.isSelected();
-  }
-
-  @Nullable
-  private PsiType getSelectedType() {
-    return myTypeComboBox.getSelectedType();
-  }
-
-  private NameSuggestionsField setUpNameComboBox() {
-    LinkedHashSet<String> names = suggestNames();
-    return new NameSuggestionsField(names.toArray(new String[names.size()]), myProject, GroovyFileType.GROOVY_FILE_TYPE);
-  }
-
-  public JComponent getPreferredFocusedComponent() {
-    return myNameField;
-  }
-
-  protected void doOKAction() {
-    if (!myValidator.isOK(this)) {
-      return;
-    }
-    if (myCbIsFinal.isEnabled()) {
-      GroovyApplicationSettings.getInstance().INTRODUCE_LOCAL_CREATE_FINALS = myCbIsFinal.isSelected();
-    }
-    GroovyApplicationSettings.getInstance().INTRODUCE_LOCAL_SELECT_DEF = (myTypeComboBox.getSelectedType() == null);
-    super.doOKAction();
-  }
-
-
-  protected void doHelpAction() {
-    HelpManager.getInstance().invokeHelp(HelpID.INTRODUCE_VARIABLE);
-  }
-
-  private void createUIComponents() {
-
-  }
-
-  public GroovyIntroduceVariableSettings getSettings() {
-    return new MyGroovyIntroduceVariableSettings(this);
-  }
-
-  @Nonnull
-  @Override
-  public LinkedHashSet<String> suggestNames() {
-    return new GrVariableNameSuggester(myContext, myValidator);
-  }
-
-  private static class MyGroovyIntroduceVariableSettings implements GroovyIntroduceVariableSettings {
-    String myEnteredName;
-    boolean myIsReplaceAllOccurrences;
-    boolean myIsDeclareFinal;
-    PsiType mySelectedType;
-
-    public MyGroovyIntroduceVariableSettings(GroovyIntroduceVariableDialog dialog) {
-      myEnteredName = dialog.getEnteredName();
-      myIsReplaceAllOccurrences = dialog.isReplaceAllOccurrences();
-      myIsDeclareFinal = dialog.isDeclareFinal();
-      mySelectedType = dialog.getSelectedType();
+    @Override
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> showAndGetAsync() {
+        return showAsync().handle((value, error) -> error == null && value != null && myOK);
     }
 
-    public String getName() {
-      return myEnteredName;
+    @Override
+    protected boolean hasPreviewButton() {
+        return false;
     }
 
-    public boolean replaceAllOccurrences() {
-      return myIsReplaceAllOccurrences;
+    @Override
+    public String getHelpId() {
+        return HelpID.INTRODUCE_VARIABLE;
     }
 
-    public boolean isDeclareFinal() {
-      return myIsDeclareFinal;
+    @Override
+    public @Nullable String getDimensionServiceKey() {
+        return "#org.jetbrains.plugins.groovy.refactoring.introduce.variable.GroovyIntroduceVariableDialog";
     }
 
-    public PsiType getSelectedType() {
-      return mySelectedType;
+    @Override
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
+        return myNameField;
     }
-  }
+
+    @Override
+    @RequiredUIAccess
+    protected Component createContentComponent(Disposable uiDisposable) {
+        GroovyApplicationSettings settings = GroovyApplicationSettings.getInstance();
+
+        GrTypeComboBox typeComboBox = GrTypeComboBox.createTypeComboBoxFromExpression(myExpression, settings.INTRODUCE_LOCAL_SELECT_DEF);
+        myTypeComboBox = typeComboBox;
+
+        LinkedHashSet<String> names = suggestNames();
+        EditorBox nameField = NameSuggestionsBox.create(myProject, names.toArray(String[]::new), GroovyFileType.GROOVY_FILE_TYPE);
+        nameField.addValueListener(event -> validateButtons());
+        myNameField = nameField;
+        GrTypeComboBox.registerUpDownHint(nameField, typeComboBox);
+
+        CheckBox isFinal = CheckBox.create(RefactoringLocalize.declareFinal(), settings.INTRODUCE_LOCAL_CREATE_FINALS);
+        myCbIsFinal = isFinal;
+
+        CheckBox replaceAll = CheckBox.create(
+            myOccurrencesCount > 1
+                ? RefactoringLocalize.replaceAllOccurences(myOccurrencesCount)
+                : GroovyRefactoringLocalize.replaceAllOccurrences()
+        );
+        replaceAll.setEnabled(myOccurrencesCount > 1);
+        myCbReplaceAllOccurrences = replaceAll;
+
+        HorizontalLayout options = HorizontalLayout.create();
+        options.add(isFinal);
+        options.add(replaceAll);
+
+        VerticalLayout layout = VerticalLayout.create();
+        layout.add(FormBuilder.create()
+            .addLabeled(RefactoringLocalize.columnNameType(), typeComboBox.getComponent())
+            .addLabeled(GroovyRefactoringLocalize.nameLabel(), nameField)
+            .build());
+        layout.add(options);
+        return layout;
+    }
+
+    @Override
+    protected void canRun() throws ConfigurationException {
+        String text = getEnteredName();
+        if (!GroovyNamesUtil.isIdentifier(text)) {
+            throw new ConfigurationException(GroovyRefactoringLocalize.nameIsWrong(text));
+        }
+    }
+
+    protected String getEnteredName() {
+        EditorBox nameField = myNameField;
+        String name = nameField == null ? null : nameField.getValue();
+        return name == null ? "" : name;
+    }
+
+    protected boolean isReplaceAllOccurrences() {
+        CheckBox replaceAll = myCbReplaceAllOccurrences;
+        return replaceAll != null && replaceAll.getValueOrError();
+    }
+
+    private boolean isDeclareFinal() {
+        CheckBox isFinal = myCbIsFinal;
+        return isFinal != null && isFinal.getValueOrError();
+    }
+
+    private @Nullable PsiType getSelectedType() {
+        GrTypeComboBox typeComboBox = myTypeComboBox;
+        return typeComboBox == null ? null : typeComboBox.getSelectedType();
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected void doAction() {
+        UIAccess uiAccess = UIAccess.current();
+        myValidator.isOKAsync(getSettings()).whenCompleteAsync((ok, error) -> {
+            if (!Boolean.TRUE.equals(ok)) {
+                return;
+            }
+            GroovyApplicationSettings settings = GroovyApplicationSettings.getInstance();
+            CheckBox isFinal = myCbIsFinal;
+            if (isFinal != null && isFinal.isEnabled()) {
+                settings.INTRODUCE_LOCAL_CREATE_FINALS = isFinal.getValueOrError();
+            }
+            settings.INTRODUCE_LOCAL_SELECT_DEF = getSelectedType() == null;
+            myOK = true;
+            closeOKAction();
+        }, uiAccess);
+    }
+
+    @Override
+    public GroovyIntroduceVariableSettings getSettings() {
+        return new MyGroovyIntroduceVariableSettings(this);
+    }
+
+    @Override
+    public LinkedHashSet<String> suggestNames() {
+        return new GrVariableNameSuggester(myContext, myValidator);
+    }
+
+    private static class MyGroovyIntroduceVariableSettings implements GroovyIntroduceVariableSettings {
+        private final String myEnteredName;
+        private final boolean myIsReplaceAllOccurrences;
+        private final boolean myIsDeclareFinal;
+        private final @Nullable PsiType mySelectedType;
+
+        public MyGroovyIntroduceVariableSettings(GroovyIntroduceVariableDialog dialog) {
+            myEnteredName = dialog.getEnteredName();
+            myIsReplaceAllOccurrences = dialog.isReplaceAllOccurrences();
+            myIsDeclareFinal = dialog.isDeclareFinal();
+            mySelectedType = dialog.getSelectedType();
+        }
+
+        @Override
+        public String getName() {
+            return myEnteredName;
+        }
+
+        @Override
+        public boolean replaceAllOccurrences() {
+            return myIsReplaceAllOccurrences;
+        }
+
+        @Override
+        public boolean isDeclareFinal() {
+            return myIsDeclareFinal;
+        }
+
+        @Override
+        public @Nullable PsiType getSelectedType() {
+            return mySelectedType;
+        }
+    }
 }

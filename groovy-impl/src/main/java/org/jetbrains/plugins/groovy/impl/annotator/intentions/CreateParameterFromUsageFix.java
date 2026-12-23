@@ -22,7 +22,6 @@ import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.util.PsiTypesUtil;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorPopupHelper;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
@@ -31,8 +30,8 @@ import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.popup.JBPopup;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
@@ -54,9 +53,8 @@ import java.util.List;
 /**
  * @author Max Medvedev
  */
-public class CreateParameterFromUsageFix extends Intention implements SyntheticIntentionAction, MethodOrClosureScopeChooser.JBPopupOwner {
+public class CreateParameterFromUsageFix extends Intention implements SyntheticIntentionAction {
     private final String myName;
-    private JBPopup myEnclosingMethodsPopup = null;
 
     public CreateParameterFromUsageFix(GrReferenceExpression ref) {
         myName = ref.getReferenceName();
@@ -66,11 +64,6 @@ public class CreateParameterFromUsageFix extends Intention implements SyntheticI
     @Override
     public LocalizeValue getText() {
         return GroovyLocalize.createParameterFromUsage(myName);
-    }
-
-    @Override
-    public JBPopup get() {
-        return myEnclosingMethodsPopup;
     }
 
     @Override
@@ -107,24 +100,16 @@ public class CreateParameterFromUsageFix extends Intention implements SyntheticI
 
         if (scopes.size() == 1) {
             GrMethod owner = scopes.get(0);
-            PsiMethod toSearchFor;
-            toSearchFor = SuperMethodWarningUtil.checkSuperMethod(owner, RefactoringLocalize.toRefactor());
-            if (toSearchFor == null) {
-                return; //if it is null, refactoring was canceled
-            }
-            showDialog(toSearchFor, ref, project);
+            SuperMethodWarningUtil.checkSuperMethodAsync(owner, RefactoringLocalize.toRefactor())
+                .whenCompleteAsync((toSearchFor, error) -> {
+                    //if it is null, refactoring was canceled
+                    if (toSearchFor != null) {
+                        showDialog(toSearchFor, ref, project);
+                    }
+                }, UIAccess.current());
         }
         else if (scopes.size() > 1) {
-            myEnclosingMethodsPopup = MethodOrClosureScopeChooser.create(
-                scopes,
-                editor,
-                this,
-                (owner, element) -> {
-                    showDialog((PsiMethod) owner, ref, project);
-                    return null;
-                }
-            );
-            EditorPopupHelper.getInstance().showPopupInBestPositionFor(editor, myEnclosingMethodsPopup);
+            MethodOrClosureScopeChooser.show(scopes, editor, (owner, element) -> showDialog((PsiMethod) owner, ref, project));
         }
     }
 

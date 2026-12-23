@@ -22,6 +22,10 @@ cannot.rename.property.0:
     text: Cannot rename property <bold>''{0}''</bold> which overrides method <bold>''{1}''</bold>
 cannot.rename.script.class.to.0:
     text: Cannot rename script class ''{0}'' to ''{1}''
+change.base.method.label:
+    text: Change base method
+change.usages.label:
+    text: Change usages
 change.usages.of.var:
     text: Change usages of variable ''{0}''?
 changeSignature.no.type.for.exception:
@@ -60,6 +64,8 @@ converting.files.to.java:
     text: Converting files to Java
 declare.final:
     text: Declare final
+delegating.is.not.allowed.in.closure.context:
+    text: Delegating is not allowed in closure context
 error.wrong.caret.position.method.name:
     text: The caret should be positioned at the name of the method to be refactored.
 expression.contains.errors:
@@ -150,6 +156,8 @@ no.occurrences.found:
     text: No occurrences found
 only.in.groovy.files:
     text: This refactoring is available only in Groovy files
+parameter.list.owner.chooser.title:
+    text: Introduce Parameter to
 parameters.border.title:
     text: Parameters
 press.escape.to.remove.the.highlighting:
@@ -198,6 +206,8 @@ rename.property:
     text: Rename property {0}
 replace.all.occurrences:
     text: Replace all occurrences
+replace.all.occurrences.and.remove.variable.0:
+    text: Replace all occurrences and remove variable ''{0}''
 replace.getter.for.property:
     text: The default getter for property ''{0}'' will be overwritten
 replace.setter.for.property:
@@ -246,6 +256,8 @@ usage.of.field.will.be.overriden.by.method:
     text: Usage of field will be overriden by method {0}
 usage.will.be.overriden.by.method:
     text: Usage {0} will be overriden by method {1}
+use.explicit.return.statement:
+    text: Use e&xplicit return statement
 variable.conflicts.with.field.0:
     text: Chosen name  will conflict with field {0}
 variable.conflicts.with.parameter.0:
@@ -262,6 +274,8 @@ visibility.border.title:
     text: Visibility
 visibility.private:
     text: Private
+visibility.property:
+    text: P&roperty
 visibility.protected:
     text: Protected
 visibility.public:

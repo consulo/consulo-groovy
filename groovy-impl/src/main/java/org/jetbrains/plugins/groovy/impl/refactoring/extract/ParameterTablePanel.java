@@ -16,321 +16,64 @@
 
 package org.jetbrains.plugins.groovy.impl.refactoring.extract;
 
-import com.intellij.java.impl.refactoring.ui.TypeSelector;
 import com.intellij.java.language.psi.PsiPrimitiveType;
 import com.intellij.java.language.psi.PsiType;
-import consulo.language.psi.PsiManager;
-import consulo.language.psi.scope.GlobalSearchScope;
-import consulo.project.Project;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.table.JBTable;
-import consulo.ui.ex.awt.util.TableUtil;
-import org.jetbrains.annotations.NonNls;
+import consulo.language.editor.refactoring.localize.RefactoringLocalize;
+import consulo.language.editor.refactoring.ui.UnifiedAbstractParameterTablePanel;
+import consulo.localize.LocalizeValue;
+import consulo.ui.Table;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jetbrains.plugins.groovy.lang.psi.impl.GroovyNamesUtil;
-import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringBundle;
-
-import javax.swing.*;
-import javax.swing.table.AbstractTableModel;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellEditor;
-import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 
 /**
+ * The parameters of the Groovy extract refactorings: whether to pass a variable, its type and its name. Reordering and edits go
+ * to the parameter infos of the helper.
+ *
  * @author ilyas
  */
-public abstract class ParameterTablePanel extends JPanel {
+public abstract class ParameterTablePanel extends UnifiedAbstractParameterTablePanel<ParameterInfo> {
+    private final ParameterInfo[] myParameterInfos;
 
-  private ParameterInfo[] myParameterInfos;
-  private TypeSelector[] myParameterTypeSelectors;
-
-  private JBTable myTable;
-  private MyTableModel myTableModel;
-  private JComboBox myTypeRendererCombo;
-
-  public ParameterTablePanel() {
-    super(new BorderLayout());
-  }
-
-  public void init(ExtractInfoHelper helper) {
-
-    setBorder(IdeBorderFactory.createTitledBorder(GroovyRefactoringBundle.message("parameters.border.title"), false));
-
-    myParameterInfos = helper.getParameterInfos();
-
-    myTableModel = new MyTableModel();
-    myTable = new JBTable(myTableModel);
-    DefaultCellEditor defaultEditor = (DefaultCellEditor)myTable.getDefaultEditor(Object.class);
-    defaultEditor.setClickCountToStart(1);
-
-    myTable.setTableHeader(null);
-    myTable.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    myTable.getColumnModel().getColumn(MyTableModel.CHECKMARK_COLUMN).setCellRenderer(new CheckBoxTableCellRenderer());
-    myTable.getColumnModel().getColumn(MyTableModel.CHECKMARK_COLUMN).setMaxWidth(new JCheckBox().getPreferredSize().width);
-    myTable.getColumnModel().getColumn(MyTableModel.PARAMETER_NAME_COLUMN).setCellRenderer(new DefaultTableCellRenderer() {
-      public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-        super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-        ParameterInfo info = myParameterInfos[row];
-        setText(info.getName());
-        return this;
-      }
-    });
-
-    Project project = helper.getProject();
-    PsiManager manager = PsiManager.getInstance(project);
-    GlobalSearchScope scope = GlobalSearchScope.allScope(project);
-    myParameterTypeSelectors = new TypeSelector[myParameterInfos.length];
-    for (int i = 0; i < myParameterTypeSelectors.length; i++) {
-//      final GrExpression[] occurrences = ExtractUtil.findVariableOccurrences(helper.getStatements(), myParameterInfos[i].getName());
-//      final TypeSelectorManager manager = new TypeSelectorManagerImpl(myProject, myParameterInfos[i].getType(), occurrences, areTypesDirected());
-      PsiType type = myParameterInfos[i].getType();
-      myParameterTypeSelectors[i] = new TypeSelector(type != null ? type : PsiType.getJavaLangObject(manager, scope), project);
-//      myParameterInfos[i].setTypeName(myParameterTypeSelectors[i].getSelectedType());
+    public ParameterTablePanel(ExtractInfoHelper helper) {
+        super(helper.getParameterInfos());
+        myParameterInfos = helper.getParameterInfos();
     }
 
-    myTypeRendererCombo = new JComboBox(myParameterInfos);
-    myTypeRendererCombo.setOpaque(true);
-    myTypeRendererCombo.setBorder(null);
+    @Override
+    @RequiredUIAccess
+    protected void addColumns(Table<ParameterInfo> table) {
+        addPassParameterColumn(table);
+        table.addColumn(RefactoringLocalize.columnNameType(), ParameterTablePanel::getPresentableType)
+            .setRenderer((presentation, item) -> presentation.append(LocalizeValue.of(item.getValue())));
+        addNameColumn(table);
+    }
 
-    myTypeRendererCombo.setRenderer(new ListCellRendererWrapper<ParameterInfo>() {
-      @Override
-      public void customize(JList list, ParameterInfo info, int index, boolean selected, boolean hasFocus) {
+    private static String getPresentableType(ParameterInfo info) {
         PsiType type = info.getType();
         PsiPrimitiveType unboxed = PsiPrimitiveType.getUnboxedType(type);
-        type = unboxed != null ? unboxed : type;
-        setText(type != null ? type.getPresentableText() : "");
-      }
-    });
-
-    myTable.getColumnModel().getColumn(MyTableModel.PARAMETER_TYPE_COLUMN).setCellEditor(new AbstractTableCellEditor() {
-      TypeSelector myCurrentSelector;
-
-      public Object getCellEditorValue() {
-        return myCurrentSelector.getSelectedType();
-      }
-
-      public Component getTableCellEditorComponent(JTable table,
-                                                   Object value,
-                                                   boolean isSelected,
-                                                   int row,
-                                                   int column) {
-        myCurrentSelector = myParameterTypeSelectors[row];
-        return myCurrentSelector.getComponent();
-      }
-    });
-
-    myTable.getColumnModel().getColumn(MyTableModel.PARAMETER_TYPE_COLUMN).setCellRenderer(new DefaultTableCellRenderer() {
-      public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-        if (myParameterTypeSelectors[row].getComponent() instanceof JComboBox) {
-          myTypeRendererCombo.setSelectedIndex(row);
-          return myTypeRendererCombo;
-        }
-
-        super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-        ParameterInfo info = myParameterInfos[row];
-        PsiType type = info.getType();
-        PsiPrimitiveType unboxed = PsiPrimitiveType.getUnboxedType(type);
-        type = unboxed != null ? unboxed : type;
-        setText(type != null ? type.getPresentableText() : "");
-        return this;
-      }
-    });
-
-    myTable.setPreferredScrollableViewportSize(new Dimension(250, myTable.getRowHeight() * 5));
-    myTable.setShowGrid(false);
-    myTable.setIntercellSpacing(new Dimension(0, 0));
-    @NonNls InputMap inputMap = myTable.getInputMap();
-    inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "enable_disable");
-    @NonNls ActionMap actionMap = myTable.getActionMap();
-    actionMap.put("enable_disable", new AbstractAction() {
-      public void actionPerformed(ActionEvent e) {
-        if (myTable.isEditing()) return;
-        int[] rows = myTable.getSelectedRows();
-        if (rows.length > 0) {
-          boolean valueToBeSet = false;
-          for (int row : rows) {
-            if (!myParameterInfos[row].passAsParameter()) {
-              valueToBeSet = true;
-              break;
-            }
-          }
-          for (int row : rows) {
-            myParameterInfos[row].setPassAsParameter(valueToBeSet);
-          }
-          myTableModel.fireTableRowsUpdated(rows[0], rows[rows.length - 1]);
-          TableUtil.selectRows(myTable, rows);
-        }
-      }
-    });
-    // F2 should edit the name
-    inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), "edit_parameter_name");
-    actionMap.put("edit_parameter_name", new AbstractAction() {
-      public void actionPerformed(ActionEvent e) {
-        if (!myTable.isEditing()) {
-          int row = myTable.getSelectedRow();
-          if (row >= 0 && row < myTableModel.getRowCount()) {
-            TableUtil.editCellAt(myTable, row, MyTableModel.PARAMETER_NAME_COLUMN);
-          }
-        }
-      }
-    });
-
-    // make ENTER work when the table has focus
-    inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "invokeImpl");
-    actionMap.put("invokeImpl", new AbstractAction() {
-      public void actionPerformed(ActionEvent e) {
-        TableCellEditor editor = myTable.getCellEditor();
-        if (editor != null) {
-          editor.stopCellEditing();
-        }
-        else {
-          doEnterAction();
-        }
-      }
-    });
-
-    // make ESCAPE work when the table has focus
-    actionMap.put("doCancel", new AbstractAction() {
-      public void actionPerformed(ActionEvent e) {
-        TableCellEditor editor = myTable.getCellEditor();
-        if (editor != null) {
-          editor.stopCellEditing();
-        }
-        else {
-          doCancelAction();
-        }
-      }
-    });
-
-    JPanel listPanel = ToolbarDecorator.createDecorator(myTable).disableAddAction().disableRemoveAction().createPanel();
-    add(listPanel, BorderLayout.CENTER);
-  }
-
-  protected abstract void updateSignature();
-
-  protected abstract void doEnterAction();
-
-  protected abstract void doCancelAction();
-
-  private class MyTableModel extends AbstractTableModel implements EditableModel {
-    public static final int CHECKMARK_COLUMN = 0;
-    public static final int PARAMETER_TYPE_COLUMN = 1;
-    public static final int PARAMETER_NAME_COLUMN = 2;
-
-    @Override
-    public void addRow() {
-      throw new IllegalAccessError("Not implemented");
+        PsiType presentable = unboxed != null ? unboxed : type;
+        return presentable != null ? presentable.getPresentableText() : "";
     }
 
     @Override
-    public void removeRow(int index) {
-      throw new IllegalAccessError("Not implemented");
+    protected boolean isValidName(String name) {
+        return GroovyNamesUtil.isIdentifier(name);
     }
 
     @Override
-    public void exchangeRows(int oldIndex, int newIndex) {
-      if (oldIndex < 0 || newIndex < 0) return;
-      if (oldIndex >= myParameterInfos.length || newIndex >= myParameterInfos.length) return;
-
-      ParameterInfo old = myParameterInfos[oldIndex];
-      myParameterInfos[oldIndex] = myParameterInfos[newIndex];
-      myParameterInfos[newIndex] = old;
-
-      myParameterInfos[oldIndex].setPosition(oldIndex);
-      myParameterInfos[newIndex].setPosition(newIndex);
-
-      fireTableRowsUpdated(Math.min(oldIndex, newIndex), Math.max(oldIndex, newIndex));
-      updateSignature();
-    }
-
-    @Override
-    public boolean canExchangeRows(int oldIndex, int newIndex) {
-      if (oldIndex < 0 || newIndex < 0) return false;
-      if (oldIndex >= myParameterInfos.length || newIndex >= myParameterInfos.length) return false;
-      return true;
-    }
-
-    public int getRowCount() {
-      return myParameterInfos.length;
-    }
-
-    public int getColumnCount() {
-      return 3;
-    }
-
-    public Object getValueAt(int rowIndex, int columnIndex) {
-      switch (columnIndex) {
-        case CHECKMARK_COLUMN: {
-          return myParameterInfos[rowIndex].passAsParameter() ? Boolean.TRUE : Boolean.FALSE;
+    @RequiredUIAccess
+    protected final void updateSignature() {
+        ParameterInfo[] order = getVariableData();
+        for (int i = 0; i < order.length; i++) {
+            myParameterInfos[i] = order[i];
+            myParameterInfos[i].setPosition(i);
         }
-        case PARAMETER_NAME_COLUMN: {
-          return myParameterInfos[rowIndex].getName();
-        }
-        case PARAMETER_TYPE_COLUMN: {
-          PsiType type = myParameterInfos[rowIndex].getType();
-          return type != null ? type.getPresentableText() : "";
-        }
-      }
-      assert false;
-      return null;
+        parametersChanged();
     }
 
-    public void setValueAt(Object aValue, int rowIndex, int columnIndex) {
-      switch (columnIndex) {
-        case CHECKMARK_COLUMN: {
-          myParameterInfos[rowIndex].setPassAsParameter((Boolean)aValue);
-          fireTableRowsUpdated(rowIndex, rowIndex);
-          myTable.getSelectionModel().setSelectionInterval(rowIndex, rowIndex);
-          updateSignature();
-          break;
-        }
-        case PARAMETER_NAME_COLUMN: {
-          ParameterInfo info = myParameterInfos[rowIndex];
-          String name = (String)aValue;
-          if (GroovyNamesUtil.isIdentifier(name)) {
-            info.setNewName(name);
-          }
-          updateSignature();
-          break;
-        }
-        case PARAMETER_TYPE_COLUMN: {
-          ParameterInfo info = myParameterInfos[rowIndex];
-          info.setType((PsiType)aValue);
-          updateSignature();
-          break;
-        }
-      }
-    }
-
-    public boolean isCellEditable(int rowIndex, int columnIndex) {
-      switch (columnIndex) {
-        case CHECKMARK_COLUMN:
-          return isEnabled();
-        case PARAMETER_NAME_COLUMN:
-          return isEnabled() && myParameterInfos[rowIndex].passAsParameter();
-        case PARAMETER_TYPE_COLUMN:
-          return isEnabled() &&
-                 myParameterInfos[rowIndex].passAsParameter() &&
-                 !(myParameterTypeSelectors[rowIndex].getComponent() instanceof JLabel);
-        default:
-          return false;
-      }
-    }
-
-    public Class getColumnClass(int columnIndex) {
-      if (columnIndex == CHECKMARK_COLUMN) {
-        return Boolean.class;
-      }
-      return super.getColumnClass(columnIndex);
-    }
-  }
-
-  private class CheckBoxTableCellRenderer extends BooleanTableCellRenderer {
-    public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-      Component rendererComponent = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-      rendererComponent.setEnabled(ParameterTablePanel.this.isEnabled());
-      return rendererComponent;
-    }
-  }
+    /**
+     * Called after a parameter was edited or moved.
+     */
+    @RequiredUIAccess
+    protected abstract void parametersChanged();
 }

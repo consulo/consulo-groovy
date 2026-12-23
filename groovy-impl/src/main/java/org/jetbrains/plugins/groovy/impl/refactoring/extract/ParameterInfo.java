@@ -17,58 +17,52 @@
 package org.jetbrains.plugins.groovy.impl.refactoring.extract;
 
 import com.intellij.java.language.psi.PsiType;
-import jakarta.annotation.Nonnull;
+import consulo.language.editor.refactoring.extractMethod.AbstractVariableData;
 
 /**
  * @author ilyas
-*/
-public class ParameterInfo {
-  private final String myOldName;
-  private String myNewName;
-  private int myPosition;
-  private boolean myPassAsParameter = true;
-  private PsiType myType;
+ */
+public class ParameterInfo extends AbstractVariableData {
+    private int myPosition;
+    private PsiType myType;
 
-  public ParameterInfo(@Nonnull String oldName, int position, PsiType psiType){
-    myOldName = oldName;
-    setType(psiType);
-    myNewName = myOldName;
-    myPosition = position;
-  }
+    public ParameterInfo(String oldName, int position, PsiType psiType) {
+        originalName = oldName;
+        name = oldName;
+        passAsParameter = true;
+        myType = psiType;
+        myPosition = position;
+    }
 
-  public String getOldName() {
-    return myOldName;
-  }
+    public String getOldName() {
+        return originalName;
+    }
 
-  public int getPosition() {
-    return myPosition;
-  }
+    public int getPosition() {
+        return myPosition;
+    }
 
-  public void setPosition(int position) {
-    myPosition = position;
-  }
+    public void setPosition(int position) {
+        myPosition = position;
+    }
 
-  public String getName() {
-    return myNewName;
-  }
+    public PsiType getType() {
+        return myType;
+    }
 
-  public PsiType getType() {
-    return myType;
-  }
+    public void setNewName(String newName) {
+        name = newName;
+    }
 
-  public void setNewName(String newName) {
-    myNewName = newName;
-  }
+    public boolean passAsParameter() {
+        return passAsParameter;
+    }
 
-  public boolean passAsParameter() {
-    return myPassAsParameter;
-  }
+    public void setPassAsParameter(boolean passAsParameter) {
+        this.passAsParameter = passAsParameter;
+    }
 
-  public void setPassAsParameter(boolean passAsParameter) {
-    myPassAsParameter = passAsParameter;
-  }
-
-  public void setType(PsiType type) {
-    myType = type;
-  }
+    public void setType(PsiType type) {
+        myType = type;
+    }
 }

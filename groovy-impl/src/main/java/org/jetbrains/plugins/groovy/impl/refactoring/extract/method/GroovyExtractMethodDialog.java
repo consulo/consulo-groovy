@@ -17,259 +17,256 @@ package org.jetbrains.plugins.groovy.impl.refactoring.extract.method;
 
 import com.intellij.java.impl.refactoring.HelpID;
 import com.intellij.java.language.psi.*;
-import consulo.application.HelpManager;
-import consulo.document.event.DocumentEvent;
-import consulo.document.event.DocumentListener;
+import consulo.disposer.Disposable;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.editor.refactoring.ui.ComboBoxVisibilityPanel;
-import consulo.language.editor.refactoring.ui.ConflictsDialog;
-import consulo.language.editor.refactoring.ui.MethodSignatureComponent;
+import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
-import consulo.language.editor.ui.awt.EditorTextField;
+import consulo.language.editor.ui.EditorBox;
+import consulo.language.editor.ui.EditorBoxBuilderFactory;
 import consulo.localize.LocalizeValue;
-import consulo.project.Project;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.Size2D;
+import consulo.ui.UIAccess;
+import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.IdeBorderFactory;
-import consulo.ui.ex.awt.Splitter;
-import consulo.ui.ex.awt.ValidationInfo;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.VerticalLayout;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.HashingStrategy;
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.impl.intentions.utils.DuplicatesUtil;
 import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringUtil;
 import org.jetbrains.plugins.groovy.impl.refactoring.extract.ExtractUtil;
 import org.jetbrains.plugins.groovy.impl.refactoring.extract.InitialInfo;
 import org.jetbrains.plugins.groovy.impl.refactoring.extract.ParameterTablePanel;
-import org.jetbrains.plugins.groovy.impl.refactoring.ui.GrMethodSignatureComponent;
 import org.jetbrains.plugins.groovy.impl.refactoring.ui.GroovyComboboxVisibilityPanel;
 import org.jetbrains.plugins.groovy.impl.settings.GroovyApplicationSettings;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
 import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.EventListenerList;
-import java.awt.*;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
-import java.util.EventListener;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author ilyas
  */
-public class GroovyExtractMethodDialog extends DialogWrapper {
+public class GroovyExtractMethodDialog extends RefactoringDialogDescriptor {
     private final ExtractMethodInfoHelper myHelper;
 
-    private final EventListenerList myListenerList = new EventListenerList();
-
-    private JPanel contentPane;
-    private EditorTextField myNameField;
-    private JCheckBox myCbSpecifyType;
-    private JLabel myNameLabel;
-    private MethodSignatureComponent mySignature;
-    private ComboBoxVisibilityPanel<String> myVisibilityPanel;
-    private JPanel myVisibilityHolder;
-    private Splitter mySplitter;
-    private JCheckBox myForceReturnCheckBox;
-    private ParameterTablePanel myParameterTablePanel;
-    private final Project myProject;
+    private @Nullable EditorBox myNameField;
+    private @Nullable CheckBox myCbSpecifyType;
+    private @Nullable EditorBox mySignature;
+    private @Nullable ComboBoxVisibilityPanel<String> myVisibilityPanel;
+    private @Nullable CheckBox myForceReturnCheckBox;
+    private boolean myOK;
 
     public GroovyExtractMethodDialog(InitialInfo info, PsiClass owner) {
-        super(info.getProject(), true);
-        myProject = info.getProject();
+        super(info.getProject(), GroovyExtractMethodHandler.REFACTORING_NAME);
         myHelper = new ExtractMethodInfoHelper(info, "", owner, false);
+    }
 
-        myParameterTablePanel.init(myHelper);
-
-        setModal(true);
-        setTitle(GroovyExtractMethodHandler.REFACTORING_NAME);
-        init();
-        setUpNameField();
-        setUpDialog();
-        update();
+    /**
+     * @return whether the user pressed OK
+     */
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> showAndGetAsync() {
+        return showAsync().handle((value, error) -> error == null && value != null && myOK);
     }
 
     @Override
-    protected void init() {
-        super.init();
-        mySplitter.setOrientation(true);
-        mySplitter.setShowDividerIcon(false);
-        mySplitter.setFirstComponent(myParameterTablePanel);
-        mySplitter.setSecondComponent(mySignature);
+    protected boolean hasPreviewButton() {
+        return false;
+    }
+
+    @Override
+    public String getHelpId() {
+        return HelpID.EXTRACT_METHOD;
+    }
+
+    @Override
+    public @Nullable String getDimensionServiceKey() {
+        return "#org.jetbrains.plugins.groovy.refactoring.extract.method.GroovyExtractMethodDialog";
+    }
+
+    @Override
+    public @Nullable WidthAndHeight getInitialSize() {
+        return WidthAndHeight.ofPixel(640, 600);
     }
 
     @Override
     @RequiredUIAccess
-    protected void doOKAction() {
-        myHelper.setForceReturn(myForceReturnCheckBox.isSelected());
-        String name = getEnteredName();
-        if (name == null) {
-            return;
-        }
-        GrMethod method = ExtractUtil.createMethod(myHelper);
-        if (method != null && !validateMethod(method, myHelper)) {
-            return;
-        }
-        GroovyApplicationSettings settings = GroovyApplicationSettings.getInstance();
-        if (myCbSpecifyType.isEnabled()) {
-            settings.EXTRACT_METHOD_SPECIFY_TYPE = myCbSpecifyType.isSelected();
-        }
-        if (myForceReturnCheckBox.isEnabled()) {
-            settings.FORCE_RETURN = myForceReturnCheckBox.isSelected();
-        }
-        settings.EXTRACT_METHOD_VISIBILITY = myVisibilityPanel.getVisibility();
-        super.doOKAction();
-    }
-
-    private void setUpDialog() {
-        myCbSpecifyType.setMnemonic(KeyEvent.VK_T);
-        myCbSpecifyType.setFocusable(false);
-        myCbSpecifyType.setSelected(true);
-        if (GroovyApplicationSettings.getInstance().EXTRACT_METHOD_SPECIFY_TYPE != null) {
-            myCbSpecifyType.setSelected(GroovyApplicationSettings.getInstance().EXTRACT_METHOD_SPECIFY_TYPE);
-        }
-
-        myCbSpecifyType.addChangeListener(e -> {
-            myHelper.setSpecifyType(myCbSpecifyType.isSelected());
-            updateSignature();
-        });
-
-        myHelper.setSpecifyType(myCbSpecifyType.isSelected());
-        myHelper.setVisibility(myVisibilityPanel.getVisibility());
-        myNameLabel.setLabelFor(myNameField);
-
-        PsiType type = myHelper.getOutputType();
-        if (type != PsiType.VOID) {
-            myForceReturnCheckBox.setSelected(GroovyApplicationSettings.getInstance().FORCE_RETURN);
-        }
-        else {
-            myForceReturnCheckBox.setEnabled(false);
-            myForceReturnCheckBox.setSelected(false);
-        }
-    }
-
-    private void setUpNameField() {
-        myNameLabel.setLabelFor(myNameField);
-        myNameField.addDocumentListener(new DocumentListener() {
-            @Override
-            public void beforeDocumentChange(DocumentEvent event) {
-            }
-
-            @Override
-            public void documentChanged(DocumentEvent event) {
-                fireNameDataChanged();
-            }
-        });
-
-        myListenerList.add(DataChangedListener.class, new DataChangedListener());
-    }
-
-    @Nullable
-    @Override
-    protected JComponent createCenterPanel() {
-        return contentPane;
-    }
-
-    @Override
-    public JComponent getContentPane() {
-        return contentPane;
-    }
-
-    @Nonnull
-    protected ExtractMethodInfoHelper getHelper() {
-        return myHelper;
-    }
-
-    private void update() {
-        String text = getEnteredName();
-        myHelper.setName(text);
-        updateSignature();
-    }
-
-    @Override
-    @RequiredUIAccess
-    protected ValidationInfo doValidate() {
-        return null;
-    }
-
-    @Nullable
-    protected String getEnteredName() {
-        String text = myNameField.getText();
-        if (text != null && text.trim().length() > 0) {
-            return text.trim();
-        }
-        else {
-            return null;
-        }
-    }
-
-    @Override
-    @RequiredUIAccess
-    public JComponent getPreferredFocusedComponent() {
+    public @Nullable Component getPreferredFocusedComponent() {
         return myNameField;
     }
 
     @Override
     @RequiredUIAccess
-    protected void doHelpAction() {
-        HelpManager.getInstance().invokeHelp(HelpID.EXTRACT_METHOD);
-    }
+    protected Component createContentComponent(Disposable uiDisposable) {
+        GroovyApplicationSettings settings = GroovyApplicationSettings.getInstance();
 
-    @Nonnull
-    @Override
-    protected Action[] createActions() {
-        return new Action[]{getOKAction(), getCancelAction(), getHelpAction()};
-    }
-
-    private void createUIComponents() {
-        mySignature = new GrMethodSignatureComponent("", myProject);
-        mySignature.setPreferredSize(new Dimension(500, 100));
-        mySignature.setMinimumSize(new Dimension(500, 100));
-        mySignature.setBorder(
-            IdeBorderFactory.createTitledBorder(GroovyRefactoringLocalize.signaturePreviewBorderTitle().get(), false)
-        );
-        mySignature.setFocusable(false);
-
-        myNameField = new EditorTextField("", myProject, GroovyFileType.INSTANCE);
-        myVisibilityPanel = new GroovyComboboxVisibilityPanel();
-        myVisibilityHolder = new JPanel(new BorderLayout());
-        myVisibilityHolder.add(TargetAWT.to(myVisibilityPanel.getComponent()), BorderLayout.CENTER);
-
-        String visibility = GroovyApplicationSettings.getInstance().EXTRACT_METHOD_VISIBILITY;
-        if (visibility == null) {
-            visibility = PsiModifier.PRIVATE;
-        }
-        myVisibilityPanel.setVisibility(visibility);
-        myVisibilityPanel.addListener(e -> {
-            myHelper.setVisibility(myVisibilityPanel.getVisibility());
+        GroovyComboboxVisibilityPanel visibilityPanel = new GroovyComboboxVisibilityPanel();
+        String visibility = settings.EXTRACT_METHOD_VISIBILITY;
+        visibilityPanel.setVisibility(visibility == null ? PsiModifier.PRIVATE : visibility);
+        visibilityPanel.getComboBox().addValueListener(event -> {
+            myHelper.setVisibility(getVisibility());
             updateSignature();
         });
+        myVisibilityPanel = visibilityPanel;
 
-        myParameterTablePanel = new ParameterTablePanel() {
+        EditorBox nameField = myProject.getApplication()
+            .getInstance(EditorBoxBuilderFactory.class)
+            .create(myProject)
+            .fileType(GroovyFileType.INSTANCE)
+            .build();
+        nameField.addValueListener(event -> update());
+        myNameField = nameField;
+
+        Label nameLabel = Label.create(GroovyRefactoringLocalize.nameLabel());
+        nameLabel.setTarget(nameField);
+        DockLayout namePanel = DockLayout.create();
+        namePanel.top(nameLabel);
+        namePanel.bottom(nameField);
+
+        DockLayout visibilityAndName = DockLayout.create();
+        visibilityAndName.left(visibilityPanel.getComponent());
+        visibilityAndName.center(namePanel);
+
+        CheckBox specifyType = CheckBox.create(GroovyRefactoringLocalize.specifyTypeLabel(), true);
+        if (settings.EXTRACT_METHOD_SPECIFY_TYPE != null) {
+            specifyType.setValue(settings.EXTRACT_METHOD_SPECIFY_TYPE);
+        }
+        specifyType.addValueListener(event -> {
+            myHelper.setSpecifyType(specifyType.getValueOrError());
+            updateSignature();
+        });
+        myCbSpecifyType = specifyType;
+
+        CheckBox forceReturn = CheckBox.create(GroovyRefactoringLocalize.useExplicitReturnStatement());
+        if (myHelper.getOutputType() != PsiType.VOID) {
+            forceReturn.setValue(settings.FORCE_RETURN);
+        }
+        else {
+            forceReturn.setEnabled(false);
+            forceReturn.setValue(false);
+        }
+        myForceReturnCheckBox = forceReturn;
+
+        myHelper.setSpecifyType(specifyType.getValueOrError());
+        myHelper.setVisibility(getVisibility());
+
+        ParameterTablePanel table = new ParameterTablePanel(myHelper) {
             @Override
-            protected void updateSignature() {
+            @RequiredUIAccess
+            protected void parametersChanged() {
                 GroovyExtractMethodDialog.this.updateSignature();
             }
-
-            @Override
-            protected void doEnterAction() {
-                GroovyExtractMethodDialog.this.clickDefaultButton();
-            }
-
-            @Override
-            protected void doCancelAction() {
-                GroovyExtractMethodDialog.this.doCancelAction();
-            }
         };
+
+        EditorBox signature = myProject.getApplication()
+            .getInstance(EditorBoxBuilderFactory.class)
+            .create(myProject)
+            .viewer()
+            .multiline()
+            .fileType(GroovyFileType.GROOVY_FILE_TYPE)
+            .build();
+        signature.setSize(new Size2D(-1, 100));
+        mySignature = signature;
+
+        VerticalLayout north = VerticalLayout.create();
+        north.add(visibilityAndName);
+        north.add(specifyType);
+
+        VerticalLayout south = VerticalLayout.create();
+        south.add(LabeledLayout.create(GroovyRefactoringLocalize.signaturePreviewBorderTitle(), signature));
+        south.add(forceReturn);
+
+        DockLayout root = DockLayout.create();
+        root.top(north);
+        root.center(LabeledLayout.create(GroovyRefactoringLocalize.parametersBorderTitle(), table.createComponent()));
+        root.bottom(south);
+
+        update();
+        return root;
+    }
+
+    private String getVisibility() {
+        ComboBoxVisibilityPanel<String> visibilityPanel = myVisibilityPanel;
+        String visibility = visibilityPanel == null ? null : visibilityPanel.getVisibility();
+        return visibility == null ? PsiModifier.PRIVATE : visibility;
+    }
+
+    @Override
+    protected boolean areButtonsValid() {
+        return getEnteredName() != null;
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected void doAction() {
+        CheckBox forceReturn = myForceReturnCheckBox;
+        myHelper.setForceReturn(forceReturn != null && forceReturn.getValueOrError());
+        if (getEnteredName() == null) {
+            return;
+        }
+        GrMethod method = ExtractUtil.createMethod(myHelper);
+        if (method == null) {
+            okAfterConflicts();
+            return;
+        }
+        UIAccess uiAccess = UIAccess.current();
+        validateMethod(method, myHelper).whenCompleteAsync((ok, error) -> {
+            if (Boolean.TRUE.equals(ok)) {
+                okAfterConflicts();
+            }
+        }, uiAccess);
     }
 
     @RequiredUIAccess
-    private static boolean validateMethod(GrMethod method, ExtractMethodInfoHelper helper) {
+    private void okAfterConflicts() {
+        GroovyApplicationSettings settings = GroovyApplicationSettings.getInstance();
+        CheckBox specifyType = myCbSpecifyType;
+        if (specifyType != null && specifyType.isEnabled()) {
+            settings.EXTRACT_METHOD_SPECIFY_TYPE = specifyType.getValueOrError();
+        }
+        CheckBox forceReturn = myForceReturnCheckBox;
+        if (forceReturn != null && forceReturn.isEnabled()) {
+            settings.FORCE_RETURN = forceReturn.getValueOrError();
+        }
+        settings.EXTRACT_METHOD_VISIBILITY = getVisibility();
+        myOK = true;
+        closeOKAction();
+    }
+
+    protected ExtractMethodInfoHelper getHelper() {
+        return myHelper;
+    }
+
+    @RequiredUIAccess
+    private void update() {
+        myHelper.setName(getEnteredName());
+        updateSignature();
+        validateButtons();
+    }
+
+    protected @Nullable String getEnteredName() {
+        EditorBox nameField = myNameField;
+        String text = nameField == null ? null : nameField.getValue();
+        if (text != null && text.trim().length() > 0) {
+            return text.trim();
+        }
+        return null;
+    }
+
+    @RequiredUIAccess
+    private static CompletableFuture<Boolean> validateMethod(GrMethod method, ExtractMethodInfoHelper helper) {
         List<LocalizeValue> conflicts = new ArrayList<>();
         PsiClass owner = helper.getOwner();
         PsiMethod[] methods = ArrayUtil.mergeArrays(owner.getAllMethods(), new PsiMethod[]{method}, PsiMethod.ARRAY_FACTORY);
@@ -287,13 +284,13 @@ public class GroovyExtractMethodDialog extends DialogWrapper {
 
         List<PsiMethod> list = map.get(method);
         if (list == null) {
-            return true;
+            return CompletableFuture.completedFuture(Boolean.TRUE);
         }
         for (PsiMethod psiMethod : list) {
             if (psiMethod != method) {
                 PsiClass containingClass = psiMethod.getContainingClass();
                 if (containingClass == null) {
-                    return true;
+                    return CompletableFuture.completedFuture(Boolean.TRUE);
                 }
                 LocalizeValue message = containingClass instanceof GroovyScriptClass
                     ? GroovyRefactoringLocalize.methodIsAlreadyDefinedInScript(
@@ -308,36 +305,19 @@ public class GroovyExtractMethodDialog extends DialogWrapper {
             }
         }
 
-        return conflicts.size() <= 0 || reportConflicts(conflicts, helper.getProject());
-    }
-
-    @RequiredUIAccess
-    private static boolean reportConflicts(List<LocalizeValue> conflicts, Project project) {
-        ConflictsDialog conflictsDialog = new ConflictsDialog(project, conflicts);
-        conflictsDialog.show();
-        return conflictsDialog.isOK();
-    }
-
-    class DataChangedListener implements EventListener {
-        void dataChanged() {
-            update();
+        if (conflicts.isEmpty()) {
+            return CompletableFuture.completedFuture(Boolean.TRUE);
         }
-    }
-
-    private void fireNameDataChanged() {
-        Object[] list = myListenerList.getListenerList();
-        for (Object aList : list) {
-            if (aList instanceof DataChangedListener) {
-                ((DataChangedListener) aList).dataChanged();
-            }
-        }
+        return new ConflictsDialogDescriptor(helper.getProject(), conflicts).showAsync();
     }
 
     /*
      * Update signature text area
      */
+    @RequiredUIAccess
     public void updateSignature() {
-        if (mySignature == null) {
+        EditorBox signature = mySignature;
+        if (signature == null) {
             return;
         }
         StringBuilder buffer = new StringBuilder();
@@ -345,21 +325,20 @@ public class GroovyExtractMethodDialog extends DialogWrapper {
         buffer.append(modifier);
         buffer.append(ExtractUtil.getTypeString(myHelper, true, modifier));
 
-        String _name = getEnteredName();
-        String name = _name == null ? "" : _name;
-        ExtractUtil.appendName(buffer, name);
+        String enteredName = getEnteredName();
+        ExtractUtil.appendName(buffer, enteredName == null ? "" : enteredName);
 
         buffer.append("(");
         String[] params = ExtractUtil.getParameterString(myHelper, false);
         if (params.length > 0) {
-            String INDENT = "    ";
+            String indent = "    ";
             buffer.append("\n");
             for (String param : params) {
-                buffer.append(INDENT).append(param).append("\n");
+                buffer.append(indent).append(param).append("\n");
             }
         }
         buffer.append(")");
-        mySignature.setSignature(buffer.toString());
+        signature.setValue(buffer.toString());
     }
 
     public ExtractMethodSettings getSettings() {
@@ -375,7 +354,6 @@ public class GroovyExtractMethodDialog extends DialogWrapper {
             myEnteredName = dialog.getEnteredName();
         }
 
-        @Nonnull
         @Override
         public ExtractMethodInfoHelper getHelper() {
             return myHelper;

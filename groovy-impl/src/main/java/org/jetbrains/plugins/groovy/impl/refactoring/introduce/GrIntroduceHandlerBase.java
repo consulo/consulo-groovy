@@ -50,6 +50,7 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.logging.attachment.AttachmentFactory;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.StringUtil;
@@ -79,6 +80,7 @@ import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jetbrains.plugins.groovy.refactoring.introduce.StringPartInfo;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -525,16 +527,16 @@ public abstract class GrIntroduceHandlerBase<Settings extends GrIntroduceSetting
           .showChooser(choice -> getIntroducer(context, choice).startInplaceIntroduceTemplate(), occurrencesMap);
       }
       else {
-        Settings settings = showDialog(context);
-        if (settings == null) {
-          return false;
-        }
-
-        CommandProcessor.getInstance().newCommand()
-          .project(context.getProject())
-          .name(getRefactoringName())
-          .inWriteAction()
-          .run(() -> runRefactoring(context, settings));
+        showDialogAsync(context).whenComplete((settings, error) -> {
+          if (settings == null) {
+            return;
+          }
+          CommandProcessor.getInstance().newCommand()
+            .project(context.getProject())
+            .name(getRefactoringName())
+            .inWriteAction()
+            .run(() -> runRefactoring(context, settings));
+        });
       }
 
       return true;
@@ -694,30 +696,25 @@ public abstract class GrIntroduceHandlerBase<Settings extends GrIntroduceSetting
     return selected;
   }
 
-  @Nullable
-  private Settings showDialog(@Nonnull GrIntroduceContext context) {
+  @RequiredUIAccess
+  private CompletableFuture<Settings> showDialogAsync(@Nonnull GrIntroduceContext context) {
     // Add occurrences highlighting
     List<RangeHighlighter> highlighters = new ArrayList<>();
-    HighlightManager highlightManager = null;
-    if (context.getEditor() != null) {
-      highlightManager = HighlightManager.getInstance(context.getProject());
-      if (context.getOccurrences().length > 1) {
-        highlightManager.addOccurrenceHighlights(context.getEditor(), context.getOccurrences(), EditorColors.SEARCH_RESULT_ATTRIBUTES, true, highlighters);
-      }
+    Editor editor = context.getEditor();
+    HighlightManager highlightManager = HighlightManager.getInstance(context.getProject());
+    if (editor != null && context.getOccurrences().length > 1) {
+      highlightManager.addOccurrenceHighlights(editor, context.getOccurrences(), EditorColors.SEARCH_RESULT_ATTRIBUTES, true, highlighters);
     }
 
     GrIntroduceDialog<Settings> dialog = getDialog(context);
-
-    dialog.show();
-    if (dialog.isOK()) {
-      if (context.getEditor() != null) {
+    return dialog.showAndGetAsync().thenApplyAsync(ok -> {
+      if (editor != null) {
         for (RangeHighlighter highlighter : highlighters) {
-          highlightManager.removeSegmentHighlighter(context.getEditor(), highlighter);
+          highlightManager.removeSegmentHighlighter(editor, highlighter);
         }
       }
-      return dialog.getSettings();
-    }
-    return null;
+      return ok ? dialog.getSettings() : null;
+    }, UIAccess.current());
   }
 
   @Nullable
@@ -852,6 +849,10 @@ public abstract class GrIntroduceHandlerBase<Settings extends GrIntroduceSetting
   }
 
   public interface Validator extends NameValidator {
-    boolean isOK(GrIntroduceDialog dialog);
+    /**
+     * @return whether to go on with the settings, after the user saw the conflicts, if any
+     */
+    @RequiredUIAccess
+    CompletableFuture<Boolean> isOKAsync(GrIntroduceSettings settings);
   }
 }

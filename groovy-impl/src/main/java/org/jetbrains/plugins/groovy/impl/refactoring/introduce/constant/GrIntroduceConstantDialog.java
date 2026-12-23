@@ -16,24 +16,25 @@
 package org.jetbrains.plugins.groovy.impl.refactoring.introduce.constant;
 
 import com.intellij.java.impl.codeInsight.PackageUtil;
+import com.intellij.java.impl.refactoring.HelpID;
 import com.intellij.java.impl.refactoring.JavaRefactoringSettings;
 import com.intellij.java.impl.refactoring.ui.JavaVisibilityPanel;
-import com.intellij.java.impl.ui.ReferenceEditorComboWithBrowseButton;
+import com.intellij.java.impl.refactoring.ui.UnifiedReferenceEditorCombo;
 import com.intellij.java.language.impl.psi.impl.source.resolve.JavaResolveUtil;
 import com.intellij.java.language.psi.*;
-import com.intellij.java.language.util.TreeClassChooser;
-import com.intellij.java.language.util.TreeClassChooserFactory;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.WriteAction;
-import consulo.document.event.DocumentAdapter;
-import consulo.document.event.DocumentEvent;
+import consulo.configurable.ConfigurationException;
+import consulo.disposer.Disposable;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.ide.util.DirectoryChooserUtil;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.refactoring.ui.NameSuggestionsField;
+import consulo.language.editor.refactoring.ui.NameSuggestionsBox;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
+import consulo.language.editor.ui.EditorBox;
+import consulo.language.editor.ui.EditorComboBox;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiPackage;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -41,18 +42,18 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.project.Project;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.MessageBoxes;
+import consulo.ui.Space;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RecentsManager;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.FormBuilder;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.impl.actions.GroovyTemplates;
 import org.jetbrains.plugins.groovy.impl.actions.GroovyTemplatesFactory;
@@ -67,415 +68,395 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 import org.jetbrains.plugins.groovy.lang.psi.impl.GroovyNamesUtil;
 import org.jetbrains.plugins.groovy.refactoring.introduce.StringPartInfo;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
 import java.util.*;
-import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author Maxim.Medvedev
  */
-public class GrIntroduceConstantDialog extends DialogWrapper implements GrIntroduceConstantSettings, GrIntroduceDialog<GrIntroduceConstantSettings> {
-  private static final Logger LOG = Logger.getInstance(GrIntroduceConstantDialog.class);
+public class GrIntroduceConstantDialog extends RefactoringDialogDescriptor
+    implements GrIntroduceConstantSettings, GrIntroduceDialog<GrIntroduceConstantSettings> {
+    private static final Logger LOG = Logger.getInstance(GrIntroduceConstantDialog.class);
+    private static final String RECENTS_KEY = "GrIntroduceConstantDialog.RECENTS_KEY";
 
-  private final GrIntroduceContext myContext;
-  private JLabel myNameLabel;
-  private JCheckBox myReplaceAllOccurrences;
-  private JPanel myPanel;
-  private GrTypeComboBox myTypeCombo;
-  private ReferenceEditorComboWithBrowseButton myTargetClassEditor;
-  private NameSuggestionsField myNameField;
-  private JavaVisibilityPanel myJavaVisibilityPanel;
-  private JPanel myTargetClassPanel;
-  private JLabel myTargetClassLabel;
-  @Nullable
-  private PsiClass myTargetClass;
-  @Nullable
-  private PsiClass myDefaultTargetClass;
+    private final GrIntroduceContext myContext;
+    private @Nullable PsiClass myTargetClass;
+    private final @Nullable PsiClass myDefaultTargetClass;
 
-  private TargetClassInfo myTargetClassInfo;
+    private @Nullable GrTypeComboBox myTypeCombo;
+    private @Nullable EditorBox myNameField;
+    private @Nullable EditorComboBox myTargetClassEditor;
+    private @Nullable JavaVisibilityPanel myJavaVisibilityPanel;
+    private @Nullable CheckBox myReplaceAllOccurrences;
+    private @Nullable TargetClassInfo myTargetClassInfo;
+    private boolean myOK;
 
-  @RequiredUIAccess
-  public GrIntroduceConstantDialog(GrIntroduceContext context, @Nullable PsiClass defaultTargetClass) {
-    super(context.getProject());
-    myContext = context;
-    myTargetClass = defaultTargetClass;
-    myDefaultTargetClass = defaultTargetClass;
-
-    setTitle(GrIntroduceConstantHandler.REFACTORING_NAME);
-
-    myJavaVisibilityPanel.setVisibility(JavaRefactoringSettings.getInstance().INTRODUCE_CONSTANT_VISIBILITY);
-
-    updateVisibilityPanel();
-    updateOkStatus();
-    init();
-  }
-
-  @Nullable
-  public static PsiClass getParentClass(PsiElement occurrence) {
-    PsiElement cur = occurrence;
-    while (true) {
-      PsiClass parentClass = PsiTreeUtil.getParentOfType(cur, PsiClass.class, true);
-      if (parentClass == null || parentClass.isStatic()) {
-        return parentClass;
-      }
-      cur = parentClass;
-    }
-  }
-
-  @Override
-  @RequiredUIAccess
-  public JComponent getPreferredFocusedComponent() {
-    return myNameField;
-  }
-
-  @Override
-  protected JComponent createCenterPanel() {
-    return null;
-  }
-
-  @Override
-  @RequiredUIAccess
-  protected JComponent createNorthPanel() {
-    initializeName();
-    initializeTargetClassEditor();
-
-    if (myContext.getVar() != null) {
-      myReplaceAllOccurrences.setEnabled(false);
-      myReplaceAllOccurrences.setSelected(true);
-    }
-    else if (myContext.getOccurrences().length < 2) {
-      myReplaceAllOccurrences.setVisible(false);
-    }
-    return myPanel;
-  }
-
-  @RequiredUIAccess
-  private void initializeTargetClassEditor() {
-    myTargetClassEditor = new ReferenceEditorComboWithBrowseButton(
-      e -> {
-        TreeClassChooser chooser = TreeClassChooserFactory.getInstance(myContext.getProject()).createWithInnerClassesScopeChooser(
-            RefactoringLocalize.chooseDestinationClass().get(),
-            GlobalSearchScope.projectScope(myContext.getProject()),
-            aClass -> aClass.getParent() instanceof GroovyFile || aClass.isStatic(),
-            null
-        );
-        if (myTargetClass != null) {
-            chooser.selectDirectory(myTargetClass.getContainingFile().getContainingDirectory());
-        }
-        chooser.showDialog();
-        PsiClass aClass = chooser.getSelected();
-        if (aClass != null) {
-            myTargetClassEditor.setText(aClass.getQualifiedName());
-        }
-      },
-      "",
-      myContext.getProject(),
-      true,
-      RECENTS_KEY
-    );
-    myTargetClassPanel.setLayout(new BorderLayout());
-    myTargetClassPanel.add(myTargetClassLabel, BorderLayout.NORTH);
-    myTargetClassPanel.add(myTargetClassEditor, BorderLayout.CENTER);
-    Set<String> possibleClassNames = new LinkedHashSet<>();
-    for (PsiElement occurrence : myContext.getOccurrences()) {
-      PsiClass parentClass = getParentClass(occurrence);
-      if (parentClass != null && parentClass.getQualifiedName() != null) {
-        possibleClassNames.add(parentClass.getQualifiedName());
-      }
+    public GrIntroduceConstantDialog(GrIntroduceContext context, @Nullable PsiClass defaultTargetClass) {
+        super(context.getProject(), GrIntroduceConstantHandler.REFACTORING_NAME);
+        myContext = context;
+        myTargetClass = defaultTargetClass;
+        myDefaultTargetClass = defaultTargetClass;
     }
 
-    for (String possibleClassName : possibleClassNames) {
-      myTargetClassEditor.prependItem(possibleClassName);
+    @Override
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> showAndGetAsync() {
+        return showAsync().handle((value, error) -> error == null && value != null && myOK);
     }
 
-    if (myDefaultTargetClass != null) {
-      myTargetClassEditor.prependItem(myDefaultTargetClass.getQualifiedName());
+    @Override
+    protected boolean hasPreviewButton() {
+        return false;
     }
 
-    myTargetClassEditor.getChildComponent().addDocumentListener(new DocumentAdapter() {
-      @Override
-      @RequiredUIAccess
-      public void documentChanged(DocumentEvent e) {
-        targetClassChanged();
-        updateOkStatus();
-        // enableEnumDependant(introduceEnumConstant());
-      }
-    });
-  }
-
-  private void initializeName() {
-    myNameLabel.setLabelFor(myNameField);
-
-    myPanel.registerKeyboardAction(
-      e -> myNameField.requestFocus(),
-      KeyStroke.getKeyStroke(KeyEvent.VK_N, InputEvent.ALT_MASK),
-      JComponent.WHEN_IN_FOCUSED_WINDOW
-    );
-
-    myNameField.addDataChangedListener(this::updateOkStatus);
-  }
-
-  @Override
-  @RequiredUIAccess
-  public String getVisibilityModifier() {
-    return myJavaVisibilityPanel.getVisibility();
-  }
-
-  @Nullable
-  @Override
-  @RequiredReadAction
-  public PsiClass getTargetClass() {
-    return myTargetClassInfo.getTargetClass();
-  }
-
-  @Nonnull
-  public String getTargetClassName() {
-    return myTargetClassEditor.getText();
-  }
-
-  @Override
-  public GrIntroduceConstantSettings getSettings() {
-    return this;
-  }
-
-  @Nonnull
-  @Override
-  public LinkedHashSet<String> suggestNames() {
-    return new GrFieldNameSuggester(myContext, new GroovyVariableValidator(myContext), true).suggestNames();
-  }
-
-  @Nullable
-  @Override
-  public String getName() {
-    return myNameField.getEnteredName();
-  }
-
-  @Override
-  public boolean replaceAllOccurrences() {
-    return myReplaceAllOccurrences.isSelected();
-  }
-
-  @Override
-  public PsiType getSelectedType() {
-    return myTypeCombo.getSelectedType();
-  }
-
-  private static final String RECENTS_KEY = "GrIntroduceConstantDialog.RECENTS_KEY";
-
-  private void createUIComponents() {
-    myJavaVisibilityPanel = new JavaVisibilityPanel(false, true);
-
-    GrVariable var = myContext.getVar();
-    GrExpression expression = myContext.getExpression();
-    StringPartInfo stringPart = myContext.getStringPart();
-    if (expression != null) {
-      myTypeCombo = GrTypeComboBox.createTypeComboBoxFromExpression(expression);
-    }
-    else if (stringPart != null) {
-      myTypeCombo = GrTypeComboBox.createTypeComboBoxFromExpression(stringPart.getLiteral());
-    }
-    else {
-      assert var != null;
-      myTypeCombo = GrTypeComboBox.createTypeComboBoxWithDefType(var.getDeclaredType(), var);
+    @Override
+    public String getHelpId() {
+        return HelpID.INTRODUCE_CONSTANT;
     }
 
-    List<String> names = new ArrayList<>();
-    if (var != null) {
-      names.add(var.getName());
-    }
-    if (expression != null) {
-      ContainerUtil.addAll(names, suggestNames());
+    @Override
+    public @Nullable String getDimensionServiceKey() {
+        return "#org.jetbrains.plugins.groovy.refactoring.introduce.constant.GrIntroduceConstantDialog";
     }
 
-    myNameField = new NameSuggestionsField(ArrayUtil.toStringArray(names), myContext.getProject(), GroovyFileType.INSTANCE);
-
-    GrTypeComboBox.registerUpDownHint(myNameField, myTypeCombo);
-  }
-
-  @RequiredUIAccess
-  private void targetClassChanged() {
-    String targetClassName = getTargetClassName();
-    myTargetClass =
-      JavaPsiFacade.getInstance(myContext.getProject()).findClass(targetClassName, GlobalSearchScope.projectScope(myContext.getProject()));
-    updateVisibilityPanel();
-    //    myIntroduceEnumConstantCb.setEnabled(EnumConstantsUtil.isSuitableForEnumConstant(getSelectedType(),
-    // myTargetClassEditor));
-  }
-
-  @RequiredUIAccess
-  private void updateVisibilityPanel() {
-    if (myTargetClass != null && myTargetClass.isInterface()) {
-      myJavaVisibilityPanel.disableAllButPublic();
-    }
-    else {
-      UIUtil.setEnabled(TargetAWT.to(myJavaVisibilityPanel.getComponent()), true, true);
-      // exclude all modifiers not visible from all occurrences
-      Set<String> visible = new HashSet<>();
-      visible.add(PsiModifier.PRIVATE);
-      visible.add(PsiModifier.PROTECTED);
-      visible.add(PsiModifier.PACKAGE_LOCAL);
-      visible.add(PsiModifier.PUBLIC);
-      for (PsiElement occurrence : myContext.getOccurrences()) {
-        PsiManager psiManager = PsiManager.getInstance(myContext.getProject());
-        for (Iterator<String> iterator = visible.iterator(); iterator.hasNext(); ) {
-          String modifier = iterator.next();
-
-          try {
-            String modifierText = PsiModifier.PACKAGE_LOCAL.equals(modifier) ? "" : modifier + " ";
-            PsiField field = JavaPsiFacade.getInstance(psiManager.getProject())
-                                                .getElementFactory()
-                                                .createFieldFromText(modifierText + "int xxx;", myTargetClass);
-            if (!JavaResolveUtil.isAccessible(field, myTargetClass, field.getModifierList(), occurrence, myTargetClass, null)) {
-              iterator.remove();
+    public static @Nullable PsiClass getParentClass(PsiElement occurrence) {
+        PsiElement cur = occurrence;
+        while (true) {
+            PsiClass parentClass = PsiTreeUtil.getParentOfType(cur, PsiClass.class, true);
+            if (parentClass == null || parentClass.isStatic()) {
+                return parentClass;
             }
-          }
-          catch (IncorrectOperationException e) {
-            LOG.error(e);
-          }
+            cur = parentClass;
         }
-      }
-      if (!visible.contains(getVisibilityModifier())) {
-        if (visible.contains(PsiModifier.PUBLIC)) {
-          myJavaVisibilityPanel.setVisibility(PsiModifier.PUBLIC);
-        }
-        if (visible.contains(PsiModifier.PACKAGE_LOCAL)) {
-          myJavaVisibilityPanel.setVisibility(PsiModifier.PACKAGE_LOCAL);
-        }
-        if (visible.contains(PsiModifier.PROTECTED)) {
-          myJavaVisibilityPanel.setVisibility(PsiModifier.PROTECTED);
-        }
-        if (visible.contains(PsiModifier.PRIVATE)) {
-          myJavaVisibilityPanel.setVisibility(PsiModifier.PRIVATE);
-        }
-      }
-    }
-  }
-
-  private void updateOkStatus() {
-    if (myTargetClassEditor == null) {
-      return; //dialog is not initialized yet
     }
 
-    String text = getName();
-    if (!GroovyNamesUtil.isIdentifier(text)) {
-      setOKActionEnabled(false);
-      return;
+    @Override
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
+        return myNameField;
     }
 
-    String targetClassName = myTargetClassEditor.getText();
-    if (targetClassName.trim().length() == 0 && myDefaultTargetClass == null) {
-      setOKActionEnabled(false);
-      return;
-    }
-    String trimmed = targetClassName.trim();
-    if (!JavaPsiFacade.getInstance(myContext.getProject()).getNameHelper().isQualifiedName(trimmed)) {
-      setOKActionEnabled(false);
-      return;
-    }
-    setOKActionEnabled(true);
-  }
-
-  @Override
-  @RequiredUIAccess
-  protected void doOKAction() {
-    String targetClassName = getTargetClassName();
-
-    if (myDefaultTargetClass == null
-        || !targetClassName.isEmpty() && !Comparing.strEqual(targetClassName, myDefaultTargetClass.getQualifiedName())) {
-      Module module = myContext.getPlace().getModule();
-      JavaPsiFacade facade = JavaPsiFacade.getInstance(myContext.getProject());
-      PsiClass newClass = facade.findClass(targetClassName, GlobalSearchScope.projectScope(myContext.getProject()));
-      if (newClass == null && Messages.showOkCancelDialog(
-        myContext.getProject(),
-        GroovyRefactoringLocalize.classDoesNotExistInTheModule().get(),
-        RefactoringLocalize.introduceConstantTitle().get(),
-        UIUtil.getErrorIcon()
-      ) != OK_EXIT_CODE) {
-        return;
-      }
-      myTargetClassInfo = new TargetClassInfo(
-        targetClassName,
-        myContext.getPlace().getContainingFile().getContainingDirectory(),
-        module,
-        myContext.getProject()
-      );
-    }
-    else {
-      myTargetClassInfo = new TargetClassInfo(myDefaultTargetClass);
-    }
-
-    JavaRefactoringSettings.getInstance().INTRODUCE_CONSTANT_VISIBILITY = getVisibilityModifier();
-
-    RecentsManager.getInstance(myContext.getProject()).registerRecentEntry(RECENTS_KEY, targetClassName);
-
-    super.doOKAction();
-  }
-
-  private static class TargetClassInfo {
-    private PsiClass myTargetClass;
-
-    String myQualifiedName;
-    PsiDirectory myBaseDirectory;
-    Module myModule;
-    Project myProject;
-
-    private TargetClassInfo(PsiClass targetClass) {
-      myTargetClass = targetClass;
-    }
-
-    private TargetClassInfo(String qualifiedName, PsiDirectory baseDirectory, Module module, Project project) {
-      myQualifiedName = qualifiedName;
-      myBaseDirectory = baseDirectory;
-      myModule = module;
-      myProject = project;
-    }
-
-    @Nullable
+    @Override
+    @RequiredUIAccess
     @RequiredReadAction
-    public PsiClass getTargetClass() {
-      if (myTargetClass == null) {
-        myTargetClass = getTargetClass(myQualifiedName, myBaseDirectory, myProject, myModule);
-      }
-      return myTargetClass;
+    protected Component createContentComponent(Disposable uiDisposable) {
+        GrVariable var = myContext.getVar();
+        GrExpression expression = myContext.getExpression();
+        StringPartInfo stringPart = myContext.getStringPart();
+
+        GrTypeComboBox typeCombo;
+        if (expression != null) {
+            typeCombo = GrTypeComboBox.createTypeComboBoxFromExpression(expression);
+        }
+        else if (stringPart != null) {
+            typeCombo = GrTypeComboBox.createTypeComboBoxFromExpression(stringPart.getLiteral());
+        }
+        else {
+            assert var != null;
+            typeCombo = GrTypeComboBox.createTypeComboBoxWithDefType(var.getDeclaredType(), var);
+        }
+        myTypeCombo = typeCombo;
+
+        List<String> names = new ArrayList<>();
+        if (var != null) {
+            names.add(var.getName());
+        }
+        if (expression != null) {
+            names.addAll(suggestNames());
+        }
+        EditorBox nameField = NameSuggestionsBox.create(myProject, names.toArray(String[]::new), GroovyFileType.INSTANCE);
+        nameField.addValueListener(event -> validateButtons());
+        myNameField = nameField;
+        GrTypeComboBox.registerUpDownHint(nameField, typeCombo);
+
+        EditorComboBox targetClassEditor = UnifiedReferenceEditorCombo.create("", myProject, true, RECENTS_KEY);
+        Set<String> possibleClassNames = new LinkedHashSet<>();
+        if (myDefaultTargetClass != null && myDefaultTargetClass.getQualifiedName() != null) {
+            possibleClassNames.add(myDefaultTargetClass.getQualifiedName());
+        }
+        List<String> occurrenceClassNames = new ArrayList<>();
+        for (PsiElement occurrence : myContext.getOccurrences()) {
+            PsiClass parentClass = getParentClass(occurrence);
+            if (parentClass != null && parentClass.getQualifiedName() != null) {
+                occurrenceClassNames.add(parentClass.getQualifiedName());
+            }
+        }
+        // the occurrence classes are prepended one by one, so the last one comes first
+        Collections.reverse(occurrenceClassNames);
+        possibleClassNames.addAll(occurrenceClassNames);
+        List<String> items = new ArrayList<>(possibleClassNames);
+        for (String recent : targetClassEditor.getItems()) {
+            if (!items.contains(recent)) {
+                items.add(recent);
+            }
+        }
+        targetClassEditor.setItems(items);
+        if (!possibleClassNames.isEmpty()) {
+            targetClassEditor.setValue(items.get(0));
+        }
+        targetClassEditor.addValueListener(event -> {
+            targetClassChanged();
+            validateButtons();
+        });
+        myTargetClassEditor = targetClassEditor;
+
+        JavaVisibilityPanel visibilityPanel = new JavaVisibilityPanel(false, true);
+        visibilityPanel.setVisibility(JavaRefactoringSettings.getInstance().INTRODUCE_CONSTANT_VISIBILITY);
+        myJavaVisibilityPanel = visibilityPanel;
+
+        CheckBox replaceAll = CheckBox.create(GroovyRefactoringLocalize.replaceAllOccurrences());
+        myReplaceAllOccurrences = replaceAll;
+        if (var != null) {
+            replaceAll.setEnabled(false);
+            replaceAll.setValue(true);
+        }
+        else if (myContext.getOccurrences().length < 2) {
+            replaceAll.setVisible(false);
+        }
+
+        updateVisibilityPanel();
+
+        VerticalLayout layout = VerticalLayout.create(Space.SMALL);
+        layout.add(FormBuilder.create()
+            .addLabeled(RefactoringLocalize.columnNameType(), typeCombo.getComponent())
+            .addLabeled(GroovyRefactoringLocalize.nameLabel(), nameField)
+            .build());
+        Label targetClassLabel = Label.create(RefactoringLocalize.introduceConstantIntroduceToClass());
+        targetClassLabel.setTarget(targetClassEditor);
+        layout.add(targetClassLabel);
+        layout.add(targetClassEditor);
+        layout.add(replaceAll);
+        layout.add(visibilityPanel.getComponent());
+        return layout;
     }
 
-    @Nullable
+    @Override
+    public String getVisibilityModifier() {
+        JavaVisibilityPanel visibilityPanel = myJavaVisibilityPanel;
+        String visibility = visibilityPanel == null ? null : visibilityPanel.getVisibility();
+        return visibility == null ? PsiModifier.PUBLIC : visibility;
+    }
+
+    @Override
     @RequiredReadAction
-    private static PsiClass getTargetClass(String qualifiedName, PsiDirectory baseDirectory, Project project, Module module) {
-      GlobalSearchScope scope = GlobalSearchScope.projectScope(project);
-
-      PsiClass targetClass = JavaPsiFacade.getInstance(project).findClass(qualifiedName, scope);
-      if (targetClass != null) {
-        return targetClass;
-      }
-
-      String packageName = StringUtil.getPackageName(qualifiedName);
-      PsiPackage psiPackage = JavaPsiFacade.getInstance(project).findPackage(packageName);
-      PsiDirectory psiDirectory;
-      if (psiPackage != null) {
-        PsiDirectory[] directories = psiPackage.getDirectories(GlobalSearchScope.allScope(project));
-        psiDirectory = directories.length > 1
-          ? DirectoryChooserUtil.chooseDirectory(directories, null, project, new HashMap<>())
-          : directories[0];
-      }
-      else {
-        psiDirectory = PackageUtil.findOrCreateDirectoryForPackage(module, packageName, baseDirectory, false);
-      }
-      if (psiDirectory == null) {
-        return null;
-      }
-      String shortName = StringUtil.getShortName(qualifiedName);
-      String fileName = shortName + NewGroovyActionBase.GROOVY_EXTENSION;
-
-      return WriteAction.compute(() -> {
-        GroovyFile file =
-          (GroovyFile)GroovyTemplatesFactory.createFromTemplate(psiDirectory, shortName, fileName, GroovyTemplates.GROOVY_CLASS, true);
-        return file.getTypeDefinitions()[0];
-      });
+    public @Nullable PsiClass getTargetClass() {
+        TargetClassInfo targetClassInfo = myTargetClassInfo;
+        return targetClassInfo == null ? null : targetClassInfo.getTargetClass();
     }
-  }
+
+    public String getTargetClassName() {
+        EditorComboBox targetClassEditor = myTargetClassEditor;
+        String text = targetClassEditor == null ? null : targetClassEditor.getValue();
+        return text == null ? "" : text.trim();
+    }
+
+    @Override
+    public GrIntroduceConstantSettings getSettings() {
+        return this;
+    }
+
+    @Override
+    public LinkedHashSet<String> suggestNames() {
+        return new GrFieldNameSuggester(myContext, new GroovyVariableValidator(myContext), true).suggestNames();
+    }
+
+    @Override
+    public String getName() {
+        EditorBox nameField = myNameField;
+        String name = nameField == null ? null : nameField.getValue();
+        return name == null ? "" : name;
+    }
+
+    @Override
+    public boolean replaceAllOccurrences() {
+        CheckBox replaceAll = myReplaceAllOccurrences;
+        return replaceAll != null && replaceAll.getValueOrError();
+    }
+
+    @Override
+    public @Nullable PsiType getSelectedType() {
+        GrTypeComboBox typeCombo = myTypeCombo;
+        return typeCombo == null ? null : typeCombo.getSelectedType();
+    }
+
+    @RequiredUIAccess
+    private void targetClassChanged() {
+        myTargetClass = JavaPsiFacade.getInstance(myProject).findClass(getTargetClassName(), GlobalSearchScope.projectScope(myProject));
+        updateVisibilityPanel();
+    }
+
+    @RequiredUIAccess
+    private void updateVisibilityPanel() {
+        JavaVisibilityPanel visibilityPanel = myJavaVisibilityPanel;
+        if (visibilityPanel == null) {
+            return;
+        }
+        PsiClass targetClass = myTargetClass;
+        if (targetClass != null && targetClass.isInterface()) {
+            visibilityPanel.disableAllButPublic();
+            return;
+        }
+        visibilityPanel.enableAll();
+        // exclude all modifiers not visible from all occurrences
+        Set<String> visible = new HashSet<>();
+        visible.add(PsiModifier.PRIVATE);
+        visible.add(PsiModifier.PROTECTED);
+        visible.add(PsiModifier.PACKAGE_LOCAL);
+        visible.add(PsiModifier.PUBLIC);
+        for (PsiElement occurrence : myContext.getOccurrences()) {
+            for (Iterator<String> iterator = visible.iterator(); iterator.hasNext(); ) {
+                String modifier = iterator.next();
+                try {
+                    String modifierText = PsiModifier.PACKAGE_LOCAL.equals(modifier) ? "" : modifier + " ";
+                    PsiField field = JavaPsiFacade.getInstance(myProject)
+                        .getElementFactory()
+                        .createFieldFromText(modifierText + "int xxx;", targetClass);
+                    if (!JavaResolveUtil.isAccessible(field, targetClass, field.getModifierList(), occurrence, targetClass, null)) {
+                        iterator.remove();
+                    }
+                }
+                catch (IncorrectOperationException e) {
+                    LOG.error(e);
+                }
+            }
+        }
+        if (!visible.contains(getVisibilityModifier())) {
+            if (visible.contains(PsiModifier.PUBLIC)) {
+                visibilityPanel.setVisibility(PsiModifier.PUBLIC);
+            }
+            if (visible.contains(PsiModifier.PACKAGE_LOCAL)) {
+                visibilityPanel.setVisibility(PsiModifier.PACKAGE_LOCAL);
+            }
+            if (visible.contains(PsiModifier.PROTECTED)) {
+                visibilityPanel.setVisibility(PsiModifier.PROTECTED);
+            }
+            if (visible.contains(PsiModifier.PRIVATE)) {
+                visibilityPanel.setVisibility(PsiModifier.PRIVATE);
+            }
+        }
+    }
+
+    @Override
+    protected void canRun() throws ConfigurationException {
+        String text = getName();
+        if (!GroovyNamesUtil.isIdentifier(text)) {
+            throw new ConfigurationException(GroovyRefactoringLocalize.nameIsWrong(text));
+        }
+
+        String targetClassName = getTargetClassName();
+        if (targetClassName.isEmpty()) {
+            throw new ConfigurationException(GroovyRefactoringLocalize.targetClassIsNotSpecified());
+        }
+        if (!JavaPsiFacade.getInstance(myProject).getNameHelper().isQualifiedName(targetClassName)) {
+            throw new ConfigurationException(GroovyRefactoringLocalize.isNotClassName(targetClassName));
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected void doAction() {
+        String targetClassName = getTargetClassName();
+
+        if (myDefaultTargetClass == null
+            || !targetClassName.isEmpty() && !Comparing.strEqual(targetClassName, myDefaultTargetClass.getQualifiedName())) {
+            Module module = myContext.getPlace().getModule();
+            PsiClass newClass = JavaPsiFacade.getInstance(myProject).findClass(targetClassName, GlobalSearchScope.projectScope(myProject));
+            TargetClassInfo targetClassInfo = new TargetClassInfo(
+                targetClassName,
+                myContext.getPlace().getContainingFile().getContainingDirectory(),
+                module,
+                myProject
+            );
+            if (newClass != null) {
+                finishOK(targetClassInfo, targetClassName);
+                return;
+            }
+            UIAccess uiAccess = UIAccess.current();
+            MessageBoxes.okCancel()
+                .asError()
+                .title(RefactoringLocalize.introduceConstantTitle())
+                .text(GroovyRefactoringLocalize.classDoesNotExistInTheModule())
+                .showAsync(myProject)
+                .whenCompleteAsync((ok, error) -> {
+                    if (Boolean.TRUE.equals(ok)) {
+                        finishOK(targetClassInfo, targetClassName);
+                    }
+                }, uiAccess);
+            return;
+        }
+        finishOK(new TargetClassInfo(myDefaultTargetClass), targetClassName);
+    }
+
+    @RequiredUIAccess
+    private void finishOK(TargetClassInfo targetClassInfo, String targetClassName) {
+        myTargetClassInfo = targetClassInfo;
+        JavaRefactoringSettings.getInstance().INTRODUCE_CONSTANT_VISIBILITY = getVisibilityModifier();
+        RecentsManager.getInstance(myProject).registerRecentEntry(RECENTS_KEY, targetClassName);
+        myOK = true;
+        closeOKAction();
+    }
+
+    private static class TargetClassInfo {
+        private PsiClass myTargetClass;
+
+        String myQualifiedName;
+        PsiDirectory myBaseDirectory;
+        Module myModule;
+        Project myProject;
+
+        private TargetClassInfo(PsiClass targetClass) {
+            myTargetClass = targetClass;
+        }
+
+        private TargetClassInfo(String qualifiedName, PsiDirectory baseDirectory, Module module, Project project) {
+            myQualifiedName = qualifiedName;
+            myBaseDirectory = baseDirectory;
+            myModule = module;
+            myProject = project;
+        }
+
+        @RequiredReadAction
+        public @Nullable PsiClass getTargetClass() {
+            if (myTargetClass == null) {
+                myTargetClass = getTargetClass(myQualifiedName, myBaseDirectory, myProject, myModule);
+            }
+            return myTargetClass;
+        }
+
+        @RequiredReadAction
+        private static @Nullable PsiClass getTargetClass(String qualifiedName, PsiDirectory baseDirectory, Project project, Module module) {
+            GlobalSearchScope scope = GlobalSearchScope.projectScope(project);
+
+            PsiClass targetClass = JavaPsiFacade.getInstance(project).findClass(qualifiedName, scope);
+            if (targetClass != null) {
+                return targetClass;
+            }
+
+            String packageName = StringUtil.getPackageName(qualifiedName);
+            PsiPackage psiPackage = JavaPsiFacade.getInstance(project).findPackage(packageName);
+            PsiDirectory psiDirectory;
+            if (psiPackage != null) {
+                PsiDirectory[] directories = psiPackage.getDirectories(GlobalSearchScope.allScope(project));
+                psiDirectory = directories.length > 1
+                    ? DirectoryChooserUtil.chooseDirectory(directories, null, project, new HashMap<>())
+                    : directories[0];
+            }
+            else {
+                psiDirectory = PackageUtil.findOrCreateDirectoryForPackage(module, packageName, baseDirectory, false);
+            }
+            if (psiDirectory == null) {
+                return null;
+            }
+            String shortName = StringUtil.getShortName(qualifiedName);
+            String fileName = shortName + NewGroovyActionBase.GROOVY_EXTENSION;
+
+            return WriteAction.compute(() -> {
+                GroovyFile file =
+                    (GroovyFile)GroovyTemplatesFactory.createFromTemplate(psiDirectory, shortName, fileName, GroovyTemplates.GROOVY_CLASS, true);
+                return file.getTypeDefinitions()[0];
+            });
+        }
+    }
 }

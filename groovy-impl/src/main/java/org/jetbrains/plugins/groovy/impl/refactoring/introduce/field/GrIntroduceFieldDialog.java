@@ -15,28 +15,33 @@
  */
 package org.jetbrains.plugins.groovy.impl.refactoring.introduce.field;
 
+import com.intellij.java.impl.refactoring.HelpID;
 import com.intellij.java.impl.refactoring.introduceField.IntroduceFieldHandler;
 import com.intellij.java.language.codeInsight.TestFrameworks;
 import com.intellij.java.language.psi.*;
+import consulo.configurable.ConfigurationException;
+import consulo.disposer.Disposable;
+import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.refactoring.ui.NameSuggestionsField;
-import consulo.language.editor.ui.awt.RadioUpDownListener;
+import consulo.language.editor.refactoring.ui.NameSuggestionsBox;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
+import consulo.language.editor.ui.EditorBox;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.MessageBoxes;
+import consulo.ui.RadioButton;
+import consulo.ui.RadioGroup;
+import consulo.ui.Space;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.JBRadioButton;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
-import consulo.util.lang.StringUtil;
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
+import consulo.ui.layout.HorizontalLayout;
+import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.FormBuilder;
 import org.jetbrains.plugins.groovy.GroovyFileType;
-import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringBundle;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceContext;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceDialog;
 import org.jetbrains.plugins.groovy.impl.refactoring.introduce.GrIntroduceHandlerBase;
@@ -57,193 +62,261 @@ import org.jetbrains.plugins.groovy.lang.psi.impl.PsiImplUtil;
 import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jetbrains.plugins.groovy.refactoring.introduce.StringPartInfo;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.event.ItemListener;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
-public class GrIntroduceFieldDialog extends DialogWrapper implements GrIntroduceDialog<GrIntroduceFieldSettings>, GrIntroduceFieldSettings {
-    private JPanel myContentPane;
-    private NameSuggestionsField myNameField;
-    private JRadioButton myPrivateRadioButton;
-    private JRadioButton myProtectedRadioButton;
-    private JRadioButton myPublicRadioButton;
-    private JRadioButton myPropertyRadioButton;
-    private JRadioButton myCurrentMethodRadioButton;
-    private JRadioButton myFieldDeclarationRadioButton;
-    private JRadioButton myClassConstructorSRadioButton;
-    private JBRadioButton mySetUpMethodRadioButton;
-    private JCheckBox myDeclareFinalCheckBox;
-    private JCheckBox myReplaceAllOccurrencesCheckBox;
-    private GrTypeComboBox myTypeComboBox;
-    private JLabel myNameLabel;
-    private JLabel myTypeLabel;
+public class GrIntroduceFieldDialog extends RefactoringDialogDescriptor
+    implements GrIntroduceDialog<GrIntroduceFieldSettings>, GrIntroduceFieldSettings {
+    private final GrIntroduceContext myContext;
+    private final PsiClass myClass;
+    private final PsiElement myScope;
     private final boolean myIsStatic;
     private final boolean isInvokedInAlwaysInvokedConstructor;
     private final boolean hasLHSUsages;
-    private final String myInvokedOnLocalVar;
+    private final @Nullable String myInvokedOnLocalVar;
     private final boolean myCanBeInitializedOutsideBlock;
+    private final @Nullable GrMember myContainer;
+
+    private @Nullable EditorBox myNameField;
+    private @Nullable GrTypeComboBox myTypeComboBox;
+    private @Nullable RadioGroup<Init> myInitGroup;
+    private @Nullable RadioButton myCurrentMethodRadioButton;
+    private @Nullable RadioGroup<String> myVisibilityGroup;
+    private @Nullable CheckBox myDeclareFinalCheckBox;
+    private @Nullable CheckBox myReplaceAllOccurrencesCheckBox;
+    private boolean myOK;
+
+    public GrIntroduceFieldDialog(GrIntroduceContext context) {
+        super(context.getProject(), IntroduceFieldHandler.REFACTORING_NAME);
+        myContext = context;
+
+        myClass = (PsiClass) context.getScope();
+        myScope = myClass instanceof GroovyScriptClass ? myClass.getContainingFile() : myClass;
+        myIsStatic = GrIntroduceFieldHandler.shouldBeStatic(context.getPlace(), myScope);
+
+        myCanBeInitializedOutsideBlock = canBeInitializedOutsideBlock(context, myClass);
+        myContainer = GrIntroduceFieldHandler.getContainer(context.getPlace(), myScope);
+
+        myInvokedOnLocalVar = context.getVar() == null ? getInvokedOnLocalVar(context.getExpression()) : context.getVar().getName();
+
+        isInvokedInAlwaysInvokedConstructor = myContainer instanceof PsiMethod method
+            && allOccurrencesInOneMethod(myContext.getOccurrences(), myScope)
+            && isAlwaysInvokedConstructor(method, myClass);
+        hasLHSUsages = hasLhsUsages(myContext);
+    }
 
     @Override
     @RequiredUIAccess
-    public JComponent getPreferredFocusedComponent() {
+    public CompletableFuture<Boolean> showAndGetAsync() {
+        return showAsync().handle((value, error) -> error == null && value != null && myOK);
+    }
+
+    @Override
+    protected boolean hasPreviewButton() {
+        return false;
+    }
+
+    @Override
+    public String getHelpId() {
+        return HelpID.INTRODUCE_FIELD;
+    }
+
+    @Override
+    public @Nullable String getDimensionServiceKey() {
+        return "#org.jetbrains.plugins.groovy.refactoring.introduce.field.GrIntroduceFieldDialog";
+    }
+
+    @Override
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
         return myNameField;
     }
 
-    private final GrIntroduceContext myContext;
+    @Override
+    @RequiredUIAccess
+    protected Component createContentComponent(Disposable uiDisposable) {
+        GrExpression expression = myContext.getExpression();
+        GrVariable var = myContext.getVar();
+        StringPartInfo stringPart = myContext.getStringPart();
 
-    public GrIntroduceFieldDialog(GrIntroduceContext context) {
-        super(context.getProject(), true);
-        myContext = context;
+        List<String> names = new ArrayList<>();
+        if (var != null) {
+            names.add(var.getName());
+        }
+        names.addAll(suggestNames());
+        EditorBox nameField = NameSuggestionsBox.create(myProject, names.toArray(String[]::new), GroovyFileType.GROOVY_FILE_TYPE);
+        nameField.addValueListener(event -> validateButtons());
+        myNameField = nameField;
 
-        PsiClass clazz = (PsiClass)context.getScope();
-        PsiElement scope = clazz instanceof GroovyScriptClass ? clazz.getContainingFile() : clazz;
-        myIsStatic = GrIntroduceFieldHandler.shouldBeStatic(context.getPlace(), scope);
-
-        initVisibility();
-
-        ButtonGroup initialization = new ButtonGroup();
-        ArrayList<JRadioButton> inits = new ArrayList<>();
-
-        inits.add(myCurrentMethodRadioButton);
-        inits.add(myFieldDeclarationRadioButton);
-        inits.add(myClassConstructorSRadioButton);
-
-        if (TestFrameworks.getInstance().isTestClass(clazz)) {
-            inits.add(mySetUpMethodRadioButton);
+        GrTypeComboBox typeComboBox;
+        if (expression != null) {
+            typeComboBox = GrTypeComboBox.createTypeComboBoxFromExpression(expression);
+        }
+        else if (stringPart != null) {
+            typeComboBox = GrTypeComboBox.createTypeComboBoxFromExpression(stringPart.getLiteral());
         }
         else {
-            mySetUpMethodRadioButton.setVisible(false);
+            assert var != null;
+            typeComboBox = GrTypeComboBox.createTypeComboBoxWithDefType(var.getDeclaredType(), var);
         }
+        myTypeComboBox = typeComboBox;
+        GrTypeComboBox.registerUpDownHint(nameField, typeComboBox);
 
-        for (JRadioButton init : inits) {
-            initialization.add(init);
+        RadioGroup<Init> initGroup = RadioGroup.create();
+        myInitGroup = initGroup;
+        VerticalLayout initPanel = VerticalLayout.create();
+        RadioButton currentMethod = initGroup.newButton(RefactoringLocalize.currentMethodRadio(), Init.CUR_METHOD);
+        myCurrentMethodRadioButton = currentMethod;
+        initPanel.add(currentMethod);
+        initPanel.add(initGroup.newButton(RefactoringLocalize.fieldDeclarationRadio(), Init.FIELD_DECLARATION));
+        RadioButton constructor = initGroup.newButton(RefactoringLocalize.classConstructorsRadio(), Init.CONSTRUCTOR);
+        initPanel.add(constructor);
+        if (TestFrameworks.getInstance().isTestClass(myClass)) {
+            initPanel.add(initGroup.newButton(RefactoringLocalize.setupMethodRadio(), Init.SETUP_METHOD));
         }
-        new RadioUpDownListener(inits.toArray(new JRadioButton[inits.size()]));
-
-        if (clazz instanceof GroovyScriptClass) {
-            myClassConstructorSRadioButton.setEnabled(false);
+        if (myClass instanceof GroovyScriptClass) {
+            constructor.setEnabled(false);
         }
-
-        myCanBeInitializedOutsideBlock = canBeInitializedOutsideBlock(context, clazz);
-        GrMember container = GrIntroduceFieldHandler.getContainer(context.getPlace(), scope);
-        if (container == null) {
-            myCurrentMethodRadioButton.setEnabled(false);
+        if (myContainer == null) {
+            currentMethod.setEnabled(false);
         }
+        initGroup.setValue(currentMethod.isEnabled() ? Init.CUR_METHOD : Init.FIELD_DECLARATION);
 
-        if (myCurrentMethodRadioButton.isEnabled()) {
-            myCurrentMethodRadioButton.setSelected(true);
+        RadioGroup<String> visibilityGroup = RadioGroup.create();
+        myVisibilityGroup = visibilityGroup;
+        VerticalLayout visibilityPanel = VerticalLayout.create();
+        List<RadioButton> visibilityButtons = List.of(
+            visibilityGroup.newButton(RefactoringLocalize.visibilityPrivate(), PsiModifier.PRIVATE),
+            visibilityGroup.newButton(RefactoringLocalize.visibilityProtected(), PsiModifier.PROTECTED),
+            visibilityGroup.newButton(RefactoringLocalize.visibilityPublic(), PsiModifier.PUBLIC),
+            visibilityGroup.newButton(GroovyRefactoringLocalize.visibilityProperty(), PsiModifier.PACKAGE_LOCAL)
+        );
+        for (RadioButton button : visibilityButtons) {
+            visibilityPanel.add(button);
+        }
+        if (myContext.getScope() instanceof GroovyScriptClass) {
+            visibilityGroup.setValue(PsiModifier.PACKAGE_LOCAL);
+            for (RadioButton button : visibilityButtons) {
+                button.setEnabled(false);
+            }
         }
         else {
-            myFieldDeclarationRadioButton.setSelected(true);
+            visibilityGroup.setValue(PsiModifier.PRIVATE);
         }
 
-        myInvokedOnLocalVar = context.getVar() == null ? getInvokedOnLocalVar(context.getExpression()) : context.getVar().getName();
+        CheckBox declareFinal = CheckBox.create(RefactoringLocalize.declareFinal());
+        myDeclareFinalCheckBox = declareFinal;
+
+        CheckBox replaceAll = CheckBox.create(
+            myInvokedOnLocalVar != null
+                ? GroovyRefactoringLocalize.replaceAllOccurrencesAndRemoveVariable0(myInvokedOnLocalVar)
+                : GroovyRefactoringLocalize.replaceAllOccurrences()
+        );
+        myReplaceAllOccurrencesCheckBox = replaceAll;
         if (myInvokedOnLocalVar != null) {
-            myReplaceAllOccurrencesCheckBox.setText("Replace all occurrences and remove variable '" + myInvokedOnLocalVar + "'");
-            if (context.getVar() != null) {
-                myReplaceAllOccurrencesCheckBox.setEnabled(false);
-                myReplaceAllOccurrencesCheckBox.setSelected(true);
+            if (myContext.getVar() != null) {
+                replaceAll.setEnabled(false);
+                replaceAll.setValue(true);
             }
         }
-        else if (context.getOccurrences().length == 1) {
-            myReplaceAllOccurrencesCheckBox.setSelected(false);
-            myReplaceAllOccurrencesCheckBox.setVisible(false);
+        else if (myContext.getOccurrences().length == 1) {
+            replaceAll.setValue(false);
+            replaceAll.setVisible(false);
         }
 
-        myNameField.addDataChangedListener(this::validateOKAction);
+        initGroup.addValueListener(value -> optionChanged());
+        visibilityGroup.addValueListener(value -> optionChanged());
+        declareFinal.addValueListener(event -> optionChanged());
+        replaceAll.addValueListener(event -> optionChanged());
+        typeComboBox.addValueListener(this::optionChanged);
 
-        ItemListener l = e -> {
-            myNameField.requestFocusInWindow();
-            checkErrors();
+        HorizontalLayout groups = HorizontalLayout.create(Space.LARGE);
+        groups.add(LabeledLayout.create(RefactoringLocalize.initializeInBorderTitle(), initPanel));
+        groups.add(LabeledLayout.create(RefactoringLocalize.visibilityBorderTitle(), visibilityPanel));
 
-            if (myReplaceAllOccurrencesCheckBox.isSelected()) {
-                PsiElement anchor = GrIntroduceHandlerBase.findAnchor(myContext.getOccurrences(), myContext.getScope());
-                if (anchor != null && anchor != myContext.getScope() && anchor != ((GrTypeDefinition)myContext.getScope()).getBody()) {
-                    myCurrentMethodRadioButton.setEnabled(true);
-                }
-                else if (myCurrentMethodRadioButton.isEnabled()) {
-                    myCurrentMethodRadioButton.setEnabled(false);
-                    myFieldDeclarationRadioButton.setSelected(true);
-                }
-            }
-            else if (!myCurrentMethodRadioButton.isEnabled()) {
-                myCurrentMethodRadioButton.setEnabled(true);
-            }
-        };
-        myPrivateRadioButton.addItemListener(l);
-        myProtectedRadioButton.addItemListener(l);
-        myPublicRadioButton.addItemListener(l);
-        myPropertyRadioButton.addItemListener(l);
-        myCurrentMethodRadioButton.addItemListener(l);
-        myFieldDeclarationRadioButton.addItemListener(l);
-        myClassConstructorSRadioButton.addItemListener(l);
-        myDeclareFinalCheckBox.addItemListener(l);
-        myReplaceAllOccurrencesCheckBox.addItemListener(l);
-        myTypeComboBox.addItemListener(l);
-
-        isInvokedInAlwaysInvokedConstructor = container instanceof PsiMethod &&
-            allOccurrencesInOneMethod(myContext.getOccurrences(), scope) &&
-            isAlwaysInvokedConstructor((PsiMethod)container, clazz);
-        hasLHSUsages = hasLhsUsages(myContext);
-
-        setTitle(IntroduceFieldHandler.REFACTORING_NAME);
-        init();
-        checkErrors();
+        VerticalLayout layout = VerticalLayout.create(Space.SMALL);
+        layout.add(FormBuilder.create()
+            .addLabeled(RefactoringLocalize.columnNameType(), typeComboBox.getComponent())
+            .addLabeled(GroovyRefactoringLocalize.nameLabel(), nameField)
+            .build());
+        layout.add(groups);
+        layout.add(declareFinal);
+        layout.add(replaceAll);
+        return layout;
     }
 
-    private void checkErrors() {
-        List<String> errors = new ArrayList<>();
-        if (myCurrentMethodRadioButton.isSelected() && myDeclareFinalCheckBox.isSelected() && !isInvokedInAlwaysInvokedConstructor) {
-            errors.add(GroovyRefactoringBundle.message("final.field.cant.be.initialized.in.cur.method"));
+    @RequiredUIAccess
+    private void optionChanged() {
+        RadioButton currentMethod = myCurrentMethodRadioButton;
+        RadioGroup<Init> initGroup = myInitGroup;
+        if (currentMethod != null && initGroup != null && myContainer != null) {
+            if (replaceAllOccurrences()) {
+                PsiElement anchor = GrIntroduceHandlerBase.findAnchor(myContext.getOccurrences(), myContext.getScope());
+                if (anchor != null && anchor != myContext.getScope() && anchor != ((GrTypeDefinition) myContext.getScope()).getBody()) {
+                    currentMethod.setEnabled(true);
+                }
+                else if (currentMethod.isEnabled()) {
+                    currentMethod.setEnabled(false);
+                    initGroup.setValue(Init.FIELD_DECLARATION, false);
+                }
+            }
+            else if (!currentMethod.isEnabled()) {
+                currentMethod.setEnabled(true);
+            }
         }
-        if (myDeclareFinalCheckBox.isSelected() && myReplaceAllOccurrencesCheckBox.isSelected() && myInvokedOnLocalVar != null && hasLHSUsages) {
-            errors.add(GroovyRefactoringBundle.message("Field.cannot.be.final.because.replaced.variable.has.lhs.usages"));
+        validateButtons();
+    }
+
+    @Override
+    protected void canRun() throws ConfigurationException {
+        String name = getName();
+        if (!GroovyNamesUtil.isIdentifier(name)) {
+            throw new ConfigurationException(GroovyRefactoringLocalize.nameIsWrong(name));
+        }
+    }
+
+    /**
+     * The problems of the chosen options are shown, but do not disable OK.
+     */
+    @Override
+    @RequiredUIAccess
+    protected void validateButtons() {
+        super.validateButtons();
+        if (getErrorText().isEmpty()) {
+            setErrorText(collectWarnings());
+        }
+    }
+
+    private LocalizeValue collectWarnings() {
+        List<LocalizeValue> errors = new ArrayList<>();
+        Init init = initializeIn();
+        if (init == Init.CUR_METHOD && declareFinal() && !isInvokedInAlwaysInvokedConstructor) {
+            errors.add(GroovyRefactoringLocalize.finalFieldCantBeInitializedInCurMethod());
+        }
+        if (declareFinal() && replaceAllOccurrences() && myInvokedOnLocalVar != null && hasLHSUsages) {
+            errors.add(GroovyRefactoringLocalize.fieldCannotBeFinalBecauseReplacedVariableHasLhsUsages());
         }
         if (!myCanBeInitializedOutsideBlock) {
-            if (myFieldDeclarationRadioButton.isSelected()) {
-                errors.add(GroovyRefactoringBundle.message("field.cannot.be.initialized.in.field.declaration"));
+            if (init == Init.FIELD_DECLARATION) {
+                errors.add(GroovyRefactoringLocalize.fieldCannotBeInitializedInFieldDeclaration());
             }
-            else if (myClassConstructorSRadioButton.isSelected()) {
-                errors.add(GroovyRefactoringBundle.message("field.cannot.be.initialized.in.constructor(s)"));
+            else if (init == Init.CONSTRUCTOR) {
+                errors.add(GroovyRefactoringLocalize.fieldCannotBeInitializedInConstructor());
             }
         }
-        if (errors.isEmpty()) {
-            clearErrorText();
-        }
-        else {
-            setErrorText(StringUtil.join(errors, "\n"));
-        }
+        return errors.isEmpty() ? LocalizeValue.empty() : LocalizeValue.join("\n", errors.toArray(LocalizeValue[]::new));
     }
 
-    private static boolean hasLhsUsages(@Nonnull GrIntroduceContext context) {
+    private static boolean hasLhsUsages(GrIntroduceContext context) {
         return (context.getVar() != null || context.getExpression() instanceof GrReferenceExpression)
             && GrIntroduceHandlerBase.hasLhs(context.getOccurrences());
     }
 
-    private void initVisibility() {
-        ButtonGroup visibility = new ButtonGroup();
-        visibility.add(myPrivateRadioButton);
-        visibility.add(myProtectedRadioButton);
-        visibility.add(myPublicRadioButton);
-        visibility.add(myPropertyRadioButton);
-
-        if (myContext.getScope() instanceof GroovyScriptClass) {
-            myPropertyRadioButton.setSelected(true);
-            myPrivateRadioButton.setEnabled(false);
-            myProtectedRadioButton.setEnabled(false);
-            myPublicRadioButton.setEnabled(false);
-            myPropertyRadioButton.setEnabled(false);
-        }
-        else {
-            myPrivateRadioButton.setSelected(true);
-        }
-        new RadioUpDownListener(myPrivateRadioButton, myProtectedRadioButton, myPublicRadioButton, myPropertyRadioButton);
-    }
-
-    private static boolean isAlwaysInvokedConstructor(@Nullable PsiMethod method, @Nonnull PsiClass clazz) {
+    private static boolean isAlwaysInvokedConstructor(@Nullable PsiMethod method, PsiClass clazz) {
         if (method == null) {
             return false;
         }
@@ -271,7 +344,7 @@ public class GrIntroduceFieldDialog extends DialogWrapper implements GrIntroduce
         return true;
     }
 
-    private static boolean allOccurrencesInOneMethod(@Nonnull PsiElement[] occurrences, PsiElement scope) {
+    private static boolean allOccurrencesInOneMethod(PsiElement[] occurrences, PsiElement scope) {
         if (occurrences.length == 0) {
             return true;
         }
@@ -289,87 +362,33 @@ public class GrIntroduceFieldDialog extends DialogWrapper implements GrIntroduce
     }
 
     @Override
-    protected JComponent createCenterPanel() {
-        myNameLabel.setLabelFor(myNameField);
-        myTypeLabel.setLabelFor(myTypeComboBox);
-        return myContentPane;
-    }
-
-    @Override
     public GrIntroduceFieldSettings getSettings() {
         return this;
     }
 
-    @Nonnull
     @Override
     public LinkedHashSet<String> suggestNames() {
         return new GrFieldNameSuggester(myContext, new GroovyFieldValidator(myContext), false).suggestNames();
     }
 
-    private void createUIComponents() {
-        GrExpression expression = myContext.getExpression();
-        GrVariable var = myContext.getVar();
-        StringPartInfo stringPart = myContext.getStringPart();
-
-        List<String> list = new ArrayList<>();
-        if (var != null) {
-            list.add(var.getName());
-        }
-        ContainerUtil.addAll(list, suggestNames());
-        myNameField = new NameSuggestionsField(ArrayUtil.toStringArray(list), myContext.getProject(), GroovyFileType.GROOVY_FILE_TYPE);
-
-        if (expression != null) {
-            myTypeComboBox = GrTypeComboBox.createTypeComboBoxFromExpression(expression);
-        }
-        else if (stringPart != null) {
-            myTypeComboBox = GrTypeComboBox.createTypeComboBoxFromExpression(stringPart.getLiteral());
-        }
-        else {
-            myTypeComboBox = GrTypeComboBox.createTypeComboBoxWithDefType(var.getDeclaredType(), var);
-        }
-
-        GrTypeComboBox.registerUpDownHint(myNameField, myTypeComboBox);
-    }
-
     @Override
     public boolean declareFinal() {
-        return myDeclareFinalCheckBox.isSelected();
+        CheckBox declareFinal = myDeclareFinalCheckBox;
+        return declareFinal != null && declareFinal.getValueOrError();
     }
 
     @Override
-    @Nonnull
     public Init initializeIn() {
-        if (myCurrentMethodRadioButton.isSelected()) {
-            return Init.CUR_METHOD;
-        }
-        if (myFieldDeclarationRadioButton.isSelected()) {
-            return Init.FIELD_DECLARATION;
-        }
-        if (myClassConstructorSRadioButton.isSelected()) {
-            return Init.CONSTRUCTOR;
-        }
-        if (mySetUpMethodRadioButton.isSelected()) {
-            return Init.SETUP_METHOD;
-        }
-        throw new IncorrectOperationException("no initialization place is selected");
+        RadioGroup<Init> initGroup = myInitGroup;
+        Init init = initGroup == null ? null : initGroup.getValue();
+        return init == null ? Init.FIELD_DECLARATION : init;
     }
 
     @Override
-    @Nonnull
     public String getVisibilityModifier() {
-        if (myPrivateRadioButton.isSelected()) {
-            return PsiModifier.PRIVATE;
-        }
-        if (myProtectedRadioButton.isSelected()) {
-            return PsiModifier.PROTECTED;
-        }
-        if (myPublicRadioButton.isSelected()) {
-            return PsiModifier.PUBLIC;
-        }
-        if (myPropertyRadioButton.isSelected()) {
-            return PsiModifier.PACKAGE_LOCAL;
-        }
-        throw new IncorrectOperationException("no visibility selected");
+        RadioGroup<String> visibilityGroup = myVisibilityGroup;
+        String visibility = visibilityGroup == null ? null : visibilityGroup.getValue();
+        return visibility == null ? PsiModifier.PRIVATE : visibility;
     }
 
     @Override
@@ -379,27 +398,29 @@ public class GrIntroduceFieldDialog extends DialogWrapper implements GrIntroduce
 
     @Override
     public boolean removeLocalVar() {
-        return myInvokedOnLocalVar != null && myReplaceAllOccurrencesCheckBox.isSelected();
+        return myInvokedOnLocalVar != null && replaceAllOccurrences();
     }
 
     @Override
-    @Nonnull
     public String getName() {
-        return myNameField.getEnteredName();
+        EditorBox nameField = myNameField;
+        String name = nameField == null ? null : nameField.getValue();
+        return name == null ? "" : name;
     }
 
     @Override
     public boolean replaceAllOccurrences() {
-        return myReplaceAllOccurrencesCheckBox.isSelected();
+        CheckBox replaceAll = myReplaceAllOccurrencesCheckBox;
+        return replaceAll != null && replaceAll.getValueOrError();
     }
 
     @Override
-    public PsiType getSelectedType() {
-        return myTypeComboBox.getSelectedType();
+    public @Nullable PsiType getSelectedType() {
+        GrTypeComboBox typeComboBox = myTypeComboBox;
+        return typeComboBox == null ? null : typeComboBox.getSelectedType();
     }
 
-    @Nullable
-    private static String getInvokedOnLocalVar(GrExpression expression) {
+    private static @Nullable String getInvokedOnLocalVar(GrExpression expression) {
         if (expression instanceof GrReferenceExpression referenceExpression
             && referenceExpression.resolve() instanceof GrVariable variable
             && PsiUtil.isLocalVariable(variable)) {
@@ -408,7 +429,7 @@ public class GrIntroduceFieldDialog extends DialogWrapper implements GrIntroduce
         return null;
     }
 
-    private static boolean canBeInitializedOutsideBlock(@Nonnull GrIntroduceContext context, @Nonnull PsiClass clazz) {
+    private static boolean canBeInitializedOutsideBlock(GrIntroduceContext context, PsiClass clazz) {
         StringPartInfo part = context.getStringPart();
         GrExpression expression = context.getExpression();
 
@@ -455,7 +476,7 @@ public class GrIntroduceFieldDialog extends DialogWrapper implements GrIntroduce
 
         private boolean result = true;
 
-        private ExpressionChecker(@Nonnull PsiClass aClass, @Nonnull PsiElement scope) {
+        private ExpressionChecker(PsiClass aClass, PsiElement scope) {
             myClass = aClass;
             myScope = scope;
         }
@@ -484,25 +505,30 @@ public class GrIntroduceFieldDialog extends DialogWrapper implements GrIntroduce
 
     }
 
-    private void validateOKAction() {
-        setOKActionEnabled(GroovyNamesUtil.isIdentifier(getName()));
-    }
-
     @Override
     @RequiredUIAccess
-    protected void doOKAction() {
-        PsiClass clazz = (PsiClass)myContext.getScope();
+    protected void doAction() {
         String name = getName();
-        LocalizeValue message = RefactoringLocalize.fieldExists(name, clazz.getQualifiedName());
-        if (clazz.findFieldByName(name, true) != null
-            && Messages.showYesNoDialog(
-            myContext.getProject(),
-            message.get(),
-            IntroduceFieldHandler.REFACTORING_NAME.get(),
-            UIUtil.getWarningIcon()
-        ) != Messages.YES) {
+        if (myClass.findFieldByName(name, true) == null) {
+            finishOK();
             return;
         }
-        super.doOKAction();
+        UIAccess uiAccess = UIAccess.current();
+        MessageBoxes.yesNo()
+            .asWarning()
+            .title(IntroduceFieldHandler.REFACTORING_NAME)
+            .text(RefactoringLocalize.fieldExists(name, myClass.getQualifiedName()))
+            .showAsync(myProject)
+            .whenCompleteAsync((yes, error) -> {
+                if (Boolean.TRUE.equals(yes)) {
+                    finishOK();
+                }
+            }, uiAccess);
+    }
+
+    @RequiredUIAccess
+    private void finishOK() {
+        myOK = true;
+        closeOKAction();
     }
 }
