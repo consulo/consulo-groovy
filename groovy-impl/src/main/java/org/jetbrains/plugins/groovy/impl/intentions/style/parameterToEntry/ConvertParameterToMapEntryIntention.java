@@ -25,7 +25,7 @@ import consulo.application.progress.ProgressManager;
 import consulo.application.progress.Task;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
-import consulo.language.editor.refactoring.ui.ConflictsDialog;
+import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -75,6 +75,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 import static org.jetbrains.plugins.groovy.impl.intentions.style.parameterToEntry.ConvertParameterToMapEntryIntention.FIRST_PARAMETER_KIND.*;
@@ -158,9 +159,13 @@ public class ConvertParameterToMapEntryIntention extends Intention {
                                     if (isClosure) {
                                         findClosureConflictUsages(conflicts, occurrences);
                                     }
-                                    if (reportConflicts(conflicts, project)) {
-                                        performRefactoring(element, owner, occurrences, createNewFirst(), name, specifyTypeExplicitly());
-                                    }
+                                    boolean createNewFirst = createNewFirst();
+                                    boolean specifyType = specifyTypeExplicitly();
+                                    reportConflicts(conflicts, project).whenComplete((ok, error) -> {
+                                        if (Boolean.TRUE.equals(ok)) {
+                                            performRefactoring(element, owner, occurrences, createNewFirst, name, specifyType);
+                                        }
+                                    });
                                     super.doOKAction();
                                 }
                             };
@@ -590,12 +595,10 @@ public class ConvertParameterToMapEntryIntention extends Intention {
     }
 
     @RequiredUIAccess
-    private static boolean reportConflicts(MultiMap<PsiElement, LocalizeValue> conflicts, Project project) {
-        if (conflicts.size() == 0) {
-            return true;
+    private static CompletableFuture<Boolean> reportConflicts(MultiMap<PsiElement, LocalizeValue> conflicts, Project project) {
+        if (conflicts.isEmpty()) {
+            return CompletableFuture.completedFuture(Boolean.TRUE);
         }
-        ConflictsDialog conflictsDialog = new ConflictsDialog(project, conflicts);
-        conflictsDialog.show();
-        return conflictsDialog.isOK();
+        return new ConflictsDialogDescriptor(project, conflicts).showAsync();
     }
 }

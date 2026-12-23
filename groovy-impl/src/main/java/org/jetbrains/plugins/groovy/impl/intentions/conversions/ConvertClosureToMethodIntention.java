@@ -24,7 +24,7 @@ import com.intellij.java.language.psi.util.MethodSignatureUtil;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
-import consulo.language.editor.refactoring.ui.ConflictsDialog;
+import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import consulo.language.psi.search.ReferencesSearch;
@@ -33,7 +33,6 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.DialogWrapper;
 import consulo.util.collection.MultiMap;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.GroovyFileType;
@@ -147,14 +146,7 @@ public class ConvertClosureToMethodIntention extends Intention {
                 );
             }
         }
-        if (conflicts.size() > 0) {
-            ConflictsDialog conflictsDialog = new ConflictsDialog(project, conflicts, () -> execute(field, fieldUsages));
-            conflictsDialog.show();
-            if (conflictsDialog.getExitCode() != DialogWrapper.OK_EXIT_CODE) {
-                return;
-            }
-        }
-        execute(field, fieldUsages);
+        ConflictsDialogDescriptor.confirmAndRun(project, conflicts, getText(), () -> execute(field, fieldUsages));
     }
 
     @RequiredUIAccess
