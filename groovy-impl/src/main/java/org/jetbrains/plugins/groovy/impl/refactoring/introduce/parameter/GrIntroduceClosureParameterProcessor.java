@@ -26,23 +26,22 @@ import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.ui.UsageViewDescriptorAdapter;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
-import consulo.language.editor.util.PsiUtilBase;
 import consulo.language.findUsage.DescriptiveNameUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
+import consulo.language.psi.SmartPointerManager;
+import consulo.language.psi.SmartPsiElementPointer;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
 import consulo.usage.UsageViewDescriptor;
 import consulo.usage.UsageViewUtil;
@@ -126,11 +125,9 @@ public class GrIntroduceClosureParameterProcessor extends BaseRefactoringProcess
     }
 
     @Override
-    @RequiredUIAccess
-    protected boolean preprocessUsages(@Nonnull SimpleReference<UsageInfo[]> refUsages) {
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
         UsageInfo[] usagesIn = refUsages.get();
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
-
         if (!mySettings.generateDelegate()) {
             detectAccessibilityConflicts(usagesIn, conflicts);
         }
@@ -162,10 +159,9 @@ public class GrIntroduceClosureParameterProcessor extends BaseRefactoringProcess
         //for (IntroduceParameterMethodUsagesProcessor processor : IntroduceParameterMethodUsagesProcessor.EP_NAME.getExtensions()) {
         //    processor.findConflicts(this, refUsages.get(), conflicts);
         //}
-
-        return showConflicts(conflicts, usagesIn);
     }
 
+    @RequiredReadAction
     private void detectAccessibilityConflicts(UsageInfo[] usageArray, MultiMap<PsiElement, LocalizeValue> conflicts) {
         //todo whole method
         GrExpression expression = mySettings.getExpression();
@@ -292,7 +288,10 @@ public class GrIntroduceClosureParameterProcessor extends BaseRefactoringProcess
     @RequiredWriteAction
     protected void performRefactoring(@Nonnull UsageInfo[] usages) {
         processExternalUsages(usages, mySettings, myParameterInitializer.getExpression());
-        processClosure(usages, mySettings);
+        SmartPsiElementPointer<GrExpression> stringPart = processClosure(usages, mySettings);
+        if (stringPart != null) {
+            runAfterRefactoring(() -> GroovyIntroduceParameterUtil.moveCaretAfter(stringPart));
+        }
 
         GrVariable var = mySettings.getVar();
         if (var != null && mySettings.removeLocalVariable()) {
@@ -300,14 +299,19 @@ public class GrIntroduceClosureParameterProcessor extends BaseRefactoringProcess
         }
     }
 
+    /**
+     * @return the replaced string part, for {@link GroovyIntroduceParameterUtil#moveCaretAfter} once the refactoring is done
+     */
+    @Nullable
     @RequiredWriteAction
-    public static void processClosure(UsageInfo[] usages, GrIntroduceParameterSettings settings) {
+    public static SmartPsiElementPointer<GrExpression> processClosure(UsageInfo[] usages, GrIntroduceParameterSettings settings) {
         changeSignature((GrClosableBlock)settings.getToReplaceIn(), settings);
-        processInternalUsages(usages, settings);
+        return processInternalUsages(usages, settings);
     }
 
+    @Nullable
     @RequiredWriteAction
-    private static void processInternalUsages(UsageInfo[] usages, GrIntroduceParameterSettings settings) {
+    private static SmartPsiElementPointer<GrExpression> processInternalUsages(UsageInfo[] usages, GrIntroduceParameterSettings settings) {
         GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(settings.getProject());
         // Replacing expression occurrences
         for (UsageInfo usage : usages) {
@@ -332,14 +336,11 @@ public class GrIntroduceClosureParameterProcessor extends BaseRefactoringProcess
         }
 
         StringPartInfo info = settings.getStringPartInfo();
-        if (info != null) {
-            GrExpression expr = info.replaceLiteralWithConcatenation(settings.getName());
-            Editor editor = PsiUtilBase.findEditor(expr);
-            if (editor != null) {
-                editor.getSelectionModel().removeSelection();
-                editor.getCaretModel().moveToOffset(expr.getTextRange().getEndOffset());
-            }
+        if (info == null) {
+            return null;
         }
+        GrExpression expr = info.replaceLiteralWithConcatenation(settings.getName());
+        return SmartPointerManager.getInstance(settings.getProject()).createSmartPsiElementPointer(expr);
     }
 
     @RequiredWriteAction

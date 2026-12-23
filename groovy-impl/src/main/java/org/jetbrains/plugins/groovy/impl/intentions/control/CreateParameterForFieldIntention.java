@@ -45,7 +45,6 @@ import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awt.JBList;
 import consulo.ui.ex.popup.JBPopup;
-import consulo.undoRedo.CommandProcessor;
 import consulo.usage.UsageInfo;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.dataholder.Key;
@@ -74,7 +73,10 @@ import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import javax.swing.*;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /**
  * @author Maxim.Medvedev
@@ -112,9 +114,7 @@ public class CreateParameterForFieldIntention extends Intention {
         }
 
         if (Application.get().isUnitTestMode()) {
-            for (GrMethod constructor : constructors) {
-                addParameter(field, constructor, project);
-            }
+            addParameters(constructors.iterator(), constructor -> addParameter(field, constructor, project));
             return;
         }
 
@@ -130,16 +130,10 @@ public class CreateParameterForFieldIntention extends Intention {
                     selectedValues,
                     (m1, m2) -> m2.getParameterList().getParametersCount() - m1.getParameterList().getParametersCount()
                 );
-                CommandProcessor.getInstance().newCommand()
-                    .project(project)
-                    .name(GroovyIntentionLocalize.createParameterForFieldIntentionName())
-                    .inWriteAction()
-                    .run(() -> {
-                        for (GrMethod selectedValue : selectedValues) {
-                            LOG.assertTrue(selectedValue.isValid());
-                            addParameter(field, selectedValue, project);
-                        }
-                    });
+                addParameters(selectedValues.iterator(), selectedValue -> {
+                    LOG.assertTrue(selectedValue.isValid());
+                    return addParameter(field, selectedValue, project);
+                });
             })
             .createPopup();
 
@@ -153,9 +147,7 @@ public class CreateParameterForFieldIntention extends Intention {
             return;
         }
         if (Application.get().isUnitTestMode()) {
-            for (GrField candidate : candidates) {
-                addParameter(candidate, constructor, project);
-            }
+            addParameters(candidates.iterator(), candidate -> addParameter(candidate, constructor, project));
             return;
         }
         JList<GrField> list = new JBList<>(candidates);
@@ -164,24 +156,31 @@ public class CreateParameterForFieldIntention extends Intention {
         JBPopup popup = new PopupChooserBuilder(list)
             .setTitle(GroovyIntentionLocalize.createParameterForFieldIntentionName().get())
             .setMovable(true)
-            .setItemChoosenCallback(() -> CommandProcessor.getInstance().newCommand()
-                .project(project)
-                .name(GroovyIntentionLocalize.createParameterForFieldIntentionName())
-                .inWriteAction()
-                .run(() -> {
-                    for (GrField selectedValue : list.getSelectedValuesList()) {
-                        LOG.assertTrue(selectedValue.isValid());
-                        addParameter(selectedValue, constructor, project);
-                    }
-                })
-            )
+            .setItemChoosenCallback(() -> addParameters(new ArrayList<>(list.getSelectedValuesList()).iterator(), selectedValue -> {
+                LOG.assertTrue(selectedValue.isValid());
+                return addParameter(selectedValue, constructor, project);
+            }))
             .createPopup();
 
         EditorPopupHelper.getInstance().showPopupInBestPositionFor(editor, popup);
     }
 
+    /**
+     * Adds the parameters one after another: each change of the signature starts from the constructor the previous one left.
+     */
     @RequiredUIAccess
-    private static void addParameter(final GrField selectedValue, final GrMethod constructor, final Project project) {
+    private static <T> CompletableFuture<?> addParameters(
+        Iterator<T> values,
+        @RequiredUIAccess Function<T, CompletableFuture<Boolean>> addParameter
+    ) {
+        if (!values.hasNext()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return addParameter.apply(values.next()).thenCompose(changed -> addParameters(values, addParameter));
+    }
+
+    @RequiredUIAccess
+    private static CompletableFuture<Boolean> addParameter(final GrField selectedValue, final GrMethod constructor, final Project project) {
         List<GrParameterInfo> parameters = new ArrayList<>();
         GrParameter[] constructorParameters = constructor.getParameters();
         for (int i = 0; i < constructorParameters.length; i++) {
@@ -235,7 +234,7 @@ public class CreateParameterForFieldIntention extends Intention {
                 }
             }
         };
-        processor.run();
+        return processor.runAsync();
     }
 
     @Nonnull

@@ -23,6 +23,8 @@ import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
+import consulo.language.psi.SmartPointerManager;
+import consulo.language.psi.SmartPsiElementPointer;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -55,6 +57,7 @@ import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
+import java.util.List;
 
 /**
  * @author Max Medvedev
@@ -76,18 +79,15 @@ public class GroovyInlineLocalProcessor extends BaseRefactoringProcessor {
     }
 
     @Override
-    @RequiredUIAccess
-    protected boolean preprocessUsages(SimpleReference<UsageInfo[]> refUsages) {
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
-        UsageInfo[] usages = refUsages.get();
-        for (UsageInfo usage : usages) {
-            collectConflicts(usage.getReference(), conflicts);
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
+        for (UsageInfo usage : refUsages.get()) {
+            collectWriteConflict(usage.getReference(), conflicts);
         }
-
-        return showConflicts(conflicts, usages);
     }
 
     @Override
+    @RequiredReadAction
     protected boolean isPreviewUsages(UsageInfo[] usages) {
         for (UsageInfo usage : usages) {
             if (usage instanceof ClosureUsage) {
@@ -98,7 +98,7 @@ public class GroovyInlineLocalProcessor extends BaseRefactoringProcessor {
     }
 
     @RequiredReadAction
-    private void collectConflicts(PsiReference reference, MultiMap<PsiElement, LocalizeValue> conflicts) {
+    private void collectWriteConflict(PsiReference reference, MultiMap<PsiElement, LocalizeValue> conflicts) {
         GrExpression expr = (GrExpression)reference.getElement();
         if (PsiUtil.isAccessedForWriting(expr)) {
             conflicts.putValue(expr, GroovyRefactoringLocalize.variableIsAccessedForWriting(myLocal.getName()));
@@ -217,9 +217,15 @@ public class GroovyInlineLocalProcessor extends BaseRefactoringProcessor {
 
         GrExpression initializerToUse = GrIntroduceHandlerBase.insertExplicitCastIfNeeded(myLocal, mySettings.getInitializer());
 
+        SmartPointerManager pointerManager = SmartPointerManager.getInstance(myProject);
+        List<SmartPsiElementPointer<GrExpression>> inlined = new ArrayList<>();
         for (UsageInfo usage : usages) {
-            GrVariableInliner.inlineReference(usage, myLocal, initializerToUse);
+            GrExpression newExpr = GrVariableInliner.inlineReference(usage, myLocal, initializerToUse);
+            if (newExpr != null) {
+                inlined.add(pointerManager.createSmartPsiElementPointer(newExpr));
+            }
         }
+        runAfterRefactoring(() -> highlightInlined(inlined));
 
         PsiElement initializerParent = initializer.getParent();
 
@@ -242,6 +248,18 @@ public class GroovyInlineLocalProcessor extends BaseRefactoringProcessor {
         else {
             myLocal.delete();
         }
+    }
+
+    @RequiredUIAccess
+    private void highlightInlined(List<SmartPsiElementPointer<GrExpression>> inlined) {
+        List<PsiElement> elements = new ArrayList<>(inlined.size());
+        for (SmartPsiElementPointer<GrExpression> pointer : inlined) {
+            GrExpression expr = pointer.getElement();
+            if (expr != null) {
+                elements.add(expr);
+            }
+        }
+        GrVariableInliner.highlightInlined(myProject, elements.toArray(PsiElement.EMPTY_ARRAY));
     }
 
     @Nonnull

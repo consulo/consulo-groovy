@@ -16,12 +16,14 @@
 package org.jetbrains.plugins.groovy.impl.refactoring.convertToJava;
 
 import com.intellij.java.impl.codeInsight.daemon.impl.quickfix.MoveClassToSeparateFileFix;
+import com.intellij.java.language.psi.JavaDirectoryService;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiJavaFile;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.document.Document;
+import consulo.fileEditor.FileEditorManager;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
@@ -34,9 +36,10 @@ import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
+import consulo.navigation.OpenFileDescriptor;
+import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
+import consulo.ui.MessageBoxes;
 import consulo.usage.UsageInfo;
 import consulo.usage.UsageViewDescriptor;
 import consulo.util.io.FileUtil;
@@ -111,12 +114,11 @@ public class ConvertToJavaProcessor extends BaseRefactoringProcessor {
                 newFile = file.setName(fileName);
             }
             catch (IncorrectOperationException e) {
-                myProject.getApplication().invokeLater(() -> Messages.showMessageDialog(
-                    myProject,
-                    e.getMessage(),
-                    RefactoringLocalize.errorTitle().get(),
-                    UIUtil.getErrorIcon()
-                ));
+                runAfterRefactoring(
+                    () -> MessageBoxes.okError(LocalizeValue.ofNullable(e.getMessage()))
+                        .title(RefactoringLocalize.errorTitle())
+                        .showAsync(myProject)
+                );
                 return;
             }
 
@@ -124,6 +126,7 @@ public class ConvertToJavaProcessor extends BaseRefactoringProcessor {
         }
     }
 
+    @RequiredWriteAction
     private void doPostProcessing(PsiElement newFile) {
         if (myProject.getApplication().isUnitTestMode()) {
             return;
@@ -141,8 +144,34 @@ public class ConvertToJavaProcessor extends BaseRefactoringProcessor {
         for (PsiClass psiClass : inner) {
             MoveClassToSeparateFileFix fix = new MoveClassToSeparateFileFix(psiClass);
             if (fix.isAvailable(myProject, null, (PsiFile) newFile)) {
-                fix.invoke(myProject, null, (PsiFile) newFile);
+                moveToSeparateFile(psiClass, (PsiFile) newFile);
             }
+        }
+    }
+
+    /**
+     * Moves {@code psiClass} to a file of its own next to {@code file}, and opens that file once the refactoring is done.
+     */
+    @RequiredWriteAction
+    private void moveToSeparateFile(PsiClass psiClass, PsiFile file) {
+        PsiDirectory dir = file.getContainingDirectory();
+        try {
+            String name = psiClass.getName();
+            JavaDirectoryService directoryService = JavaDirectoryService.getInstance();
+            PsiClass placeHolder = psiClass.isInterface()
+                ? directoryService.createInterface(dir, name)
+                : directoryService.createClass(dir, name);
+            PsiClass newClass = (PsiClass) placeHolder.replace(psiClass);
+            psiClass.delete();
+
+            OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(myProject)
+                .builder(newClass.getContainingFile().getVirtualFile())
+                .offset(newClass.getTextOffset())
+                .build();
+            runAfterRefactoring(() -> FileEditorManager.getInstance(myProject).openTextEditorAsync(descriptor, true));
+        }
+        catch (IncorrectOperationException e) {
+            LOG.error(e);
         }
     }
 

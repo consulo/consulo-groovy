@@ -21,14 +21,12 @@ import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.ScrollType;
 import consulo.codeEditor.SelectionModel;
 import consulo.dataContext.DataContext;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
-import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.action.RefactoringActionHandler;
 import consulo.language.editor.refactoring.introduce.IntroduceTargetChooser;
 import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
@@ -220,10 +218,6 @@ public class GroovyExtractMethodHandler implements RefactoringActionHandler {
 
         if (conflicts.isEmpty()) {
             return CompletableFuture.completedFuture(Boolean.TRUE);
-        }
-
-        if (Application.get().isUnitTestMode()) {
-            throw new BaseRefactoringProcessor.ConflictsInTestsException(conflicts.values());
         }
 
         return new ConflictsDialogDescriptor(info.getProject(), conflicts).showAsync();

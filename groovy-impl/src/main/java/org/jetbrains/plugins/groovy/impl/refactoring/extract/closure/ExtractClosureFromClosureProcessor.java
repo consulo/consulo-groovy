@@ -21,10 +21,10 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
+import consulo.language.psi.SmartPsiElementPointer;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.localize.LocalizeValue;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
 import consulo.util.collection.MultiMap;
 import consulo.util.lang.ref.SimpleReference;
@@ -38,6 +38,7 @@ import org.jetbrains.plugins.groovy.impl.refactoring.introduce.parameter.GroovyI
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrStatement;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariable;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrCall;
+import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.util.GrStatementOwner;
 
 import java.util.ArrayList;
@@ -52,11 +53,9 @@ public class ExtractClosureFromClosureProcessor extends ExtractClosureProcessorB
     }
 
     @Override
-    @RequiredUIAccess
-    protected boolean preprocessUsages(SimpleReference<UsageInfo[]> refUsages) {
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
         UsageInfo[] usagesIn = refUsages.get();
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
-
         if (!myHelper.generateDelegate()) {
             for (GrStatement statement : myHelper.getStatements()) {
                 GroovyIntroduceParameterUtil.detectAccessibilityConflicts(
@@ -68,14 +67,16 @@ public class ExtractClosureFromClosureProcessor extends ExtractClosureProcessorB
                 );
             }
         }
-        return showConflicts(conflicts, usagesIn);
     }
 
     @Override
     @RequiredWriteAction
     protected void performRefactoring(@Nonnull UsageInfo[] usages) {
         GrIntroduceClosureParameterProcessor.processExternalUsages(usages, myHelper, generateClosure(myHelper));
-        GrIntroduceClosureParameterProcessor.processClosure(usages, myHelper);
+        SmartPsiElementPointer<GrExpression> stringPart = GrIntroduceClosureParameterProcessor.processClosure(usages, myHelper);
+        if (stringPart != null) {
+            runAfterRefactoring(() -> GroovyIntroduceParameterUtil.moveCaretAfter(stringPart));
+        }
 
         GrStatementOwner declarationOwner = GroovyRefactoringUtil.getDeclarationOwner(myHelper.getStatements()[0]);
         ExtractUtil.replaceStatement(declarationOwner, myHelper);

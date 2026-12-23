@@ -27,6 +27,7 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
 import consulo.util.collection.MultiMap;
 import jakarta.annotation.Nonnull;
@@ -95,17 +96,25 @@ public class GrVariableInliner implements InlineHandler.Inliner {
     }
 
     public void inlineUsage(@Nonnull UsageInfo usage, @Nonnull PsiElement referenced) {
-        inlineReference(usage, referenced, myTempExpr);
+        GrExpression newExpr = inlineReference(usage, referenced, myTempExpr);
+        if (newExpr != null) {
+            highlightInlined(usage.getProject(), new PsiElement[]{newExpr});
+        }
     }
 
-    static void inlineReference(UsageInfo usage, PsiElement referenced, GrExpression initializer) {
+    /**
+     * @return the expression the reference was replaced with, to be {@link #highlightInlined highlighted}, or {@code null} when
+     * nothing was replaced
+     */
+    @Nullable
+    static GrExpression inlineReference(UsageInfo usage, PsiElement referenced, GrExpression initializer) {
         if (initializer == null) {
-            return;
+            return null;
         }
 
         GrExpression exprToBeReplaced = (GrExpression) usage.getElement();
         if (exprToBeReplaced == null) {
-            return;
+            return null;
         }
 
         if ((referenced instanceof GrAccessorMethod || referenced instanceof GrField) && exprToBeReplaced instanceof GrReferenceExpression) {
@@ -116,14 +125,17 @@ public class GrVariableInliner implements InlineHandler.Inliner {
                     exprToBeReplaced = (GrExpression) parent;
                 }
                 else {
-                    return;
+                    return null;
                 }
             }
         }
 
-        GrExpression newExpr = exprToBeReplaced.replaceWithExpression((GrExpression) initializer.copy(), true);
-        Project project = usage.getProject();
+        return exprToBeReplaced.replaceWithExpression((GrExpression) initializer.copy(), true);
+    }
+
+    @RequiredUIAccess
+    static void highlightInlined(Project project, PsiElement[] inlined) {
         Editor editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
-        GroovyRefactoringUtil.highlightOccurrences(project, editor, new PsiElement[]{newExpr});
+        GroovyRefactoringUtil.highlightOccurrences(project, editor, inlined);
     }
 }

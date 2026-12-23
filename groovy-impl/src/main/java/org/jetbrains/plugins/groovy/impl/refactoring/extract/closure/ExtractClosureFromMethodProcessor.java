@@ -29,10 +29,8 @@ import com.intellij.java.language.psi.PsiKeyword;
 import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.Application;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiManager;
@@ -41,7 +39,6 @@ import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
 import consulo.usage.UsageViewUtil;
 import consulo.util.collection.MultiMap;
@@ -83,10 +80,9 @@ public class ExtractClosureFromMethodProcessor extends ExtractClosureProcessorBa
     }
 
     @Override
-    @RequiredUIAccess
-    protected boolean preprocessUsages(SimpleReference<UsageInfo[]> refUsages) {
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
         UsageInfo[] usagesIn = refUsages.get();
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
         GrStatement[] statements = myHelper.getStatements();
 
         for (GrStatement statement : statements) {
@@ -122,23 +118,6 @@ public class ExtractClosureFromMethodProcessor extends ExtractClosureProcessorBa
                 }
             }
         }
-
-        if (!conflicts.isEmpty() && Application.get().isUnitTestMode()) {
-            throw new ConflictsInTestsException(conflicts.values());
-        }
-
-        if (!conflicts.isEmpty()) {
-            ConflictsDialogDescriptor conflictsDialog = prepareConflictsDialog(conflicts, usagesIn);
-            if (!Boolean.TRUE.equals(conflictsDialog.showAsync().getNow(Boolean.FALSE))) {
-                if (conflictsDialog.isShowConflicts()) {
-                    prepareSuccessful();
-                }
-                return false;
-            }
-        }
-
-        prepareSuccessful();
-        return true;
     }
 
     @Nonnull

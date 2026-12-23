@@ -24,22 +24,21 @@ import com.intellij.java.indexing.search.searches.OverridingMethodsSearch;
 import com.intellij.java.language.psi.*;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.codeEditor.Editor;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.ui.UsageViewDescriptorAdapter;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
-import consulo.language.editor.util.PsiUtilBase;
 import consulo.language.findUsage.DescriptiveNameUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiReference;
+import consulo.language.psi.SmartPointerManager;
+import consulo.language.psi.SmartPsiElementPointer;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
 import consulo.usage.UsageViewDescriptor;
 import consulo.usage.UsageViewUtil;
@@ -112,11 +111,9 @@ public class GrIntroduceParameterProcessor extends BaseRefactoringProcessor impl
     }
 
     @Override
-    @RequiredUIAccess
-    protected boolean preprocessUsages(@Nonnull SimpleReference<UsageInfo[]> refUsages) {
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
         UsageInfo[] usagesIn = refUsages.get();
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
-
         if (!mySettings.generateDelegate()) {
             GroovyIntroduceParameterUtil.detectAccessibilityConflicts(
                 mySettings.getExpression(),
@@ -152,8 +149,6 @@ public class GrIntroduceParameterProcessor extends BaseRefactoringProcessor impl
 
         myProject.getApplication().getExtensionPoint(IntroduceParameterMethodUsagesProcessor.class)
             .forEach(processor -> processor.findConflicts(this, refUsages.get(), conflicts));
-
-        return showConflicts(conflicts, usagesIn);
     }
 
     @Nonnull
@@ -268,16 +263,13 @@ public class GrIntroduceParameterProcessor extends BaseRefactoringProcessor impl
         }
     }
 
-    @RequiredReadAction
+    @RequiredWriteAction
     private void processStringPart() {
         StringPartInfo stringPartInfo = mySettings.getStringPartInfo();
         if (stringPartInfo != null) {
             GrExpression expr = mySettings.getStringPartInfo().replaceLiteralWithConcatenation(mySettings.getName());
-            Editor editor = PsiUtilBase.findEditor(expr);
-            if (editor != null) {
-                editor.getSelectionModel().removeSelection();
-                editor.getCaretModel().moveToOffset(expr.getTextRange().getEndOffset());
-            }
+            SmartPsiElementPointer<GrExpression> stringPart = SmartPointerManager.getInstance(myProject).createSmartPsiElementPointer(expr);
+            runAfterRefactoring(() -> GroovyIntroduceParameterUtil.moveCaretAfter(stringPart));
         }
     }
 

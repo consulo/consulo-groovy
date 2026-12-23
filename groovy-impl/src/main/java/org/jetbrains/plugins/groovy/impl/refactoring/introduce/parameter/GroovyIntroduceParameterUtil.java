@@ -23,19 +23,23 @@ import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import com.intellij.java.language.psi.util.InheritanceUtil;
 import consulo.annotation.access.RequiredWriteAction;
+import consulo.codeEditor.Editor;
 import java.util.function.Predicate;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.ui.RefactoringUIUtil;
+import consulo.language.editor.util.PsiUtilBase;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
+import consulo.language.psi.SmartPsiElementPointer;
 import consulo.language.psi.scope.LocalSearchScope;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
@@ -171,6 +175,22 @@ public class GroovyIntroduceParameterUtil {
             catch (IncorrectOperationException e) {
                 LOG.error(e);
             }
+        }
+    }
+
+    /**
+     * Drops the selection and puts the caret behind the string part that was replaced by the new parameter.
+     */
+    @RequiredUIAccess
+    public static void moveCaretAfter(SmartPsiElementPointer<GrExpression> stringPart) {
+        GrExpression expr = stringPart.getElement();
+        if (expr == null) {
+            return;
+        }
+        Editor editor = PsiUtilBase.findEditor(expr);
+        if (editor != null && !editor.isDisposed()) {
+            editor.getSelectionModel().removeSelection();
+            editor.getCaretModel().moveToOffset(expr.getTextRange().getEndOffset());
         }
     }
 

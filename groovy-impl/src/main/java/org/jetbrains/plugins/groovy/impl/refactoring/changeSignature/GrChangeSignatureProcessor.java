@@ -17,10 +17,9 @@ package org.jetbrains.plugins.groovy.impl.refactoring.changeSignature;
 
 import com.intellij.java.impl.refactoring.changeSignature.ChangeSignatureViewDescriptor;
 import com.intellij.java.language.psi.PsiMethod;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.editor.refactoring.changeSignature.ChangeSignatureProcessorBase;
-import consulo.language.editor.refactoring.changeSignature.ChangeSignatureUsageProcessor;
 import consulo.language.editor.refactoring.rename.RenameUtil;
-import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -33,9 +32,9 @@ import consulo.util.lang.ref.SimpleReference;
 import jakarta.annotation.Nonnull;
 
 import java.util.Arrays;
-import java.util.Collection;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author Maxim.Medvedev
@@ -66,40 +65,30 @@ public class GrChangeSignatureProcessor extends ChangeSignatureProcessorBase {
     }
 
     @Override
-    @RequiredUIAccess
-    protected boolean preprocessUsages(@Nonnull SimpleReference<UsageInfo[]> refUsages) {
-        MultiMap<PsiElement, LocalizeValue> conflictDescriptions = new MultiMap<>();
-        myProject.getApplication().getExtensionPoint(ChangeSignatureUsageProcessor.class).forEach(usageProcessor -> {
-            MultiMap<PsiElement, LocalizeValue> conflicts = usageProcessor.findConflicts(myChangeInfo, refUsages);
-            for (PsiElement key : conflicts.keySet()) {
-                Collection<LocalizeValue> collection = conflictDescriptions.get(key);
-                if (collection.isEmpty()) {
-                    collection = new HashSet<>();
-                }
-                collection.addAll(conflicts.get(key));
-                conflictDescriptions.put(key, collection);
-            }
-        });
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
+        super.collectConflicts(refUsages, conflicts);
 
         UsageInfo[] usagesIn = refUsages.get();
-        RenameUtil.addConflictDescriptions(usagesIn, conflictDescriptions);
-        Set<UsageInfo> usagesSet = new HashSet<>(Arrays.asList(usagesIn));
+        RenameUtil.addConflictDescriptions(usagesIn, conflicts);
+        Set<UsageInfo> usagesSet = new LinkedHashSet<>(Arrays.asList(usagesIn));
         RenameUtil.removeConflictUsages(usagesSet);
-        if (!conflictDescriptions.isEmpty()) {
-            if (myProject.getApplication().isUnitTestMode()) {
-                throw new ConflictsInTestsException(conflictDescriptions.values());
-            }
+        refUsages.set(usagesSet.toArray(UsageInfo.EMPTY_ARRAY));
+    }
 
-            ConflictsDialogDescriptor dialog = prepareConflictsDialog(conflictDescriptions, usagesIn);
-            if (!Boolean.TRUE.equals(dialog.showAsync().getNow(Boolean.FALSE))) {
-                if (dialog.isShowConflicts()) {
-                    prepareSuccessful();
-                }
-                return false;
-            }
+    /**
+     * Asks about the conflicts also when the change is started without a dialog, e.g. by a quick fix.
+     */
+    @Override
+    @RequiredUIAccess
+    protected CompletableFuture<Boolean> preprocessUsagesAsync(
+        SimpleReference<UsageInfo[]> refUsages,
+        MultiMap<PsiElement, LocalizeValue> conflicts
+    ) {
+        if (!conflicts.isEmpty() && myPrepareSuccessfulSwingThreadCallback == null) {
+            setPrepareSuccessfulSwingThreadCallback(() -> {
+            });
         }
-        refUsages.set(usagesSet.toArray(new UsageInfo[usagesSet.size()]));
-        prepareSuccessful();
-        return true;
+        return super.preprocessUsagesAsync(refUsages, conflicts);
     }
 }
