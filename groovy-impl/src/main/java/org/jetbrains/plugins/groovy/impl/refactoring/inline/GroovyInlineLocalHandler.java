@@ -18,6 +18,7 @@ package org.jetbrains.plugins.groovy.impl.refactoring.inline;
 import com.intellij.java.impl.refactoring.HelpID;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
+import consulo.application.HelpManager;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.Language;
@@ -25,12 +26,12 @@ import consulo.language.editor.TargetElementUtil;
 import consulo.language.editor.refactoring.inline.InlineActionHandler;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
-import consulo.language.editor.refactoring.util.RefactoringMessageDialog;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
@@ -46,9 +47,9 @@ import org.jetbrains.plugins.groovy.lang.psi.dataFlow.types.TypeInferenceHelper;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author Max Medvedev
@@ -78,27 +79,24 @@ public class GroovyInlineLocalHandler extends InlineActionHandler {
     public static void invoke(Project project, Editor editor, GrVariable local) {
         PsiReference invocationReference = editor != null ? TargetElementUtil.findReference(editor) : null;
 
-        InlineLocalVarSettings localVarSettings = createSettings(local, editor, invocationReference != null);
-        if (localVarSettings == null) {
-            return;
-        }
+        createSettings(local, editor, invocationReference != null).whenComplete((localVarSettings, error) -> {
+            if (localVarSettings == null || !CommonRefactoringUtil.checkReadOnlyStatus(project, local)) {
+                return;
+            }
 
-        if (!CommonRefactoringUtil.checkReadOnlyStatus(project, local)) {
-            return;
-        }
-
-        GroovyInlineLocalProcessor processor = new GroovyInlineLocalProcessor(project, localVarSettings, local);
-        processor.setPrepareSuccessfulSwingThreadCallback(() -> {
-            //do nothing
+            GroovyInlineLocalProcessor processor = new GroovyInlineLocalProcessor(project, localVarSettings, local);
+            processor.setPrepareSuccessfulSwingThreadCallback(() -> {
+                //do nothing
+            });
+            processor.run();
         });
-        processor.run();
     }
 
     /**
      * Returns Settings object for referenced definition in case of local variable
      */
     @RequiredUIAccess
-    private static @Nullable InlineLocalVarSettings createSettings(GrVariable variable, Editor editor, boolean invokedOnReference) {
+    private static CompletableFuture<@Nullable InlineLocalVarSettings> createSettings(GrVariable variable, Editor editor, boolean invokedOnReference) {
         String localName = variable.getName();
         Project project = variable.getProject();
 
@@ -167,27 +165,25 @@ public class GroovyInlineLocalHandler extends InlineActionHandler {
         if (initializer == null || writeInstr == null) {
             LocalizeValue message = GroovyRefactoringLocalize.cannotFindASingleDefinitionToInlineLocalVar();
             CommonRefactoringUtil.showErrorHint(variable.getProject(), editor, message, INLINE_VARIABLE, HelpID.INLINE_VARIABLE);
-            return null;
+            return CompletableFuture.completedFuture(null);
         }
 
         int writeInstructionNumber = writeInstr.num();
         if (Application.get().isUnitTestMode()) {
-            return new InlineLocalVarSettings(initializer, writeInstructionNumber, flow);
+            return CompletableFuture.completedFuture(new InlineLocalVarSettings(initializer, writeInstructionNumber, flow));
         }
 
         LocalizeValue question = GroovyRefactoringLocalize.inlineLocalVariablePrompt01(localName);
-        RefactoringMessageDialog dialog = new RefactoringMessageDialog(
-            INLINE_VARIABLE,
-            question,
-            HelpID.INLINE_VARIABLE,
-            UIManager.getIcon("OptionPane.questionIcon"),
-            true,
-            project
-        );
-        if (dialog.showAndGet()) {
-            return new InlineLocalVarSettings(initializer, writeInstructionNumber, flow);
-        }
-
-        return null;
+        Instruction[] finalFlow = flow;
+        GrExpression finalInitializer = initializer;
+        return MessageBoxes.okCancel()
+            .asQuestion()
+            .title(INLINE_VARIABLE)
+            .text(question)
+            .help(() -> HelpManager.getInstance().invokeHelp(HelpID.INLINE_VARIABLE))
+            .showAsync(project)
+            .thenApply(inline -> Boolean.TRUE.equals(inline)
+                ? new InlineLocalVarSettings(finalInitializer, writeInstructionNumber, finalFlow)
+                : null);
     }
 }

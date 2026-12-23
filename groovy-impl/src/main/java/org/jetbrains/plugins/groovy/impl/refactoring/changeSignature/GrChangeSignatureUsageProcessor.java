@@ -27,12 +27,10 @@ import com.intellij.java.language.psi.util.*;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.Application;
 import consulo.java.impl.refactoring.changeSignature.ChangeSignatureUsageProcessorEx;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.editor.refactoring.ResolveSnapshotProvider;
 import consulo.language.editor.refactoring.changeSignature.ChangeInfo;
-import consulo.language.editor.refactoring.changeSignature.DefaultValueChooser;
 import consulo.language.editor.refactoring.changeSignature.ParameterInfo;
 import consulo.language.impl.ast.Factory;
 import consulo.language.impl.ast.SharedImplUtil;
@@ -90,9 +88,11 @@ import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.TypesUt
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 import org.jetbrains.plugins.groovy.lang.resolve.ResolveUtil;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
@@ -155,10 +155,15 @@ public class GrChangeSignatureUsageProcessor implements ChangeSignatureUsageProc
 
     @Override
     @RequiredUIAccess
-    public boolean setupDefaultValues(ChangeInfo changeInfo, SimpleReference<UsageInfo[]> refUsages, Project project) {
+    public CompletableFuture<Boolean> setupDefaultValuesAsync(
+        ChangeInfo changeInfo,
+        SimpleReference<UsageInfo[]> refUsages,
+        Project project
+    ) {
         if (!(changeInfo instanceof JavaChangeInfo javaInfo)) {
-            return false;
+            return CompletableFuture.completedFuture(Boolean.FALSE);
         }
+        List<JavaChangeSignatureUsageProcessor.DefaultValueRequest> requests = new ArrayList<>();
         for (UsageInfo usageInfo : refUsages.get()) {
             if (usageInfo instanceof GrMethodCallUsageInfo methodCallUsageInfo && methodCallUsageInfo.isToChangeArguments()) {
                 PsiElement element = methodCallUsageInfo.getElement();
@@ -170,35 +175,11 @@ public class GrChangeSignatureUsageProcessor implements ChangeSignatureUsageProc
                 PsiMethod referencedMethod = methodCallUsageInfo.getReferencedMethod();
                 if (needDefaultValue && (caller == null || referencedMethod == null
                     || !MethodSignatureUtil.isSuperMethod(referencedMethod, caller))) {
-                    ParameterInfo[] parameters = changeInfo.getNewParameters();
-                    for (ParameterInfo parameter : parameters) {
-                        String defaultValue = parameter.getDefaultValue();
-                        if (defaultValue == null && parameter.getOldIndex() == -1) {
-                            ParameterInfoImpl parameterInfoImpl = (ParameterInfoImpl) parameter;
-                            parameterInfoImpl.setDefaultValue("");
-                            if (!Application.get().isUnitTestMode()) {
-                                PsiType type = parameterInfoImpl.getTypeWrapper().getType(element, element.getManager());
-                                DefaultValueChooser chooser =
-                                    new DefaultValueChooser(project, parameter.getName(), PsiTypesUtil.getDefaultValueOfType(type));
-                                chooser.show();
-                                if (chooser.isOK()) {
-                                    if (chooser.feelLucky()) {
-                                        parameter.setUseAnySingleVariable(true);
-                                    }
-                                    else {
-                                        parameterInfoImpl.setDefaultValue(chooser.getDefaultValue());
-                                    }
-                                }
-                                else {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
+                    JavaChangeSignatureUsageProcessor.collectDefaultValueRequests(changeInfo, element, requests);
                 }
             }
         }
-        return false;
+        return JavaChangeSignatureUsageProcessor.askDefaultValues(project, requests.iterator());
     }
 
     @Override

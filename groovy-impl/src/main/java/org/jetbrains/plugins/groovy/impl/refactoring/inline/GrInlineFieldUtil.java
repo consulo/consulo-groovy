@@ -15,6 +15,8 @@
  */
 package org.jetbrains.plugins.groovy.impl.refactoring.inline;
 
+import consulo.ui.annotation.RequiredUIAccess;
+import java.util.concurrent.CompletableFuture;
 import com.intellij.java.impl.refactoring.HelpID;
 import com.intellij.java.language.psi.PsiModifier;
 import consulo.application.ApplicationManager;
@@ -38,47 +40,43 @@ public class GrInlineFieldUtil {
   private GrInlineFieldUtil() {
   }
 
-  @Nullable
-  static InlineHandler.Settings inlineFieldSettings(GrField field, Editor editor, boolean invokedOnReference) {
+  @RequiredUIAccess
+  static CompletableFuture<InlineHandler.Settings> inlineFieldSettings(GrField field, Editor editor, boolean invokedOnReference) {
     Project project = field.getProject();
 
     if (!field.hasModifierProperty(PsiModifier.FINAL)) {
       String message = RefactoringBundle.message("0.refactoring.is.supported.only.for.final.fields", INLINE_FIELD);
       CommonRefactoringUtil.showErrorHint(project, editor, message, INLINE_FIELD, HelpID.INLINE_FIELD);
-      return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+      return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
     }
 
     if (field.getInitializerGroovy() == null) {
       String message = GroovyRefactoringBundle.message("cannot.find.a.single.definition.to.inline.field");
       CommonRefactoringUtil.showErrorHint(project, editor, message, INLINE_FIELD, HelpID.INLINE_FIELD);
-      return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+      return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
     }
 
     return inlineFieldDialogResult(project, field, invokedOnReference);
   }
 
-  private static InlineHandler.Settings inlineFieldDialogResult(Project project, GrField field, final boolean invokedOnReference) {
+  @RequiredUIAccess
+  private static CompletableFuture<InlineHandler.Settings> inlineFieldDialogResult(Project project, GrField field, final boolean invokedOnReference) {
     if (ApplicationManager.getApplication().isUnitTestMode()) {
-      return new InlineHandler.Settings() {
+      return CompletableFuture.completedFuture(new InlineHandler.Settings() {
         @Override
         public boolean isOnlyOneReferenceToInline() {
           return invokedOnReference;
         }
-      };
+      });
     }
 
-    final InlineGroovyFieldDialog dialog = new InlineGroovyFieldDialog(project, field, invokedOnReference);
-    dialog.show();
-    if (dialog.isOK()) {
-      return new InlineHandler.Settings() {
-        @Override
-        public boolean isOnlyOneReferenceToInline() {
-          return dialog.isInlineThisOnly();
-        }
-      };
-    }
-    else {
-      return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
-    }
+    InlineGroovyFieldDialog dialog = new InlineGroovyFieldDialog(project, field, invokedOnReference);
+    return dialog.showAsync().<InlineHandler.Settings>handle((value, error) -> {
+      if (error != null || value == null) {
+        return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+      }
+      boolean inlineThisOnly = dialog.isInlineThisOnly();
+      return () -> inlineThisOnly;
+    });
   }
 }

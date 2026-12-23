@@ -16,15 +16,18 @@
 
 package org.jetbrains.plugins.groovy.impl.refactoring.inline;
 
+import consulo.localize.LocalizeValue;
+import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
+import consulo.ui.annotation.RequiredUIAccess;
+import java.util.concurrent.CompletableFuture;
 import com.intellij.java.impl.refactoring.HelpID;
 import com.intellij.java.language.psi.*;
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
-import consulo.application.HelpManager;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.TargetElementUtil;
 import consulo.language.editor.refactoring.inline.InlineHandler;
-import consulo.language.editor.refactoring.inline.awt.InlineOptionsDialog;
+import consulo.language.editor.refactoring.inline.InlineOptionsDialog;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -72,26 +75,26 @@ public class GroovyInlineMethodUtil {
   private GroovyInlineMethodUtil() {
   }
 
-  @Nullable
-  public static InlineHandler.Settings inlineMethodSettings(GrMethod method, Editor editor, boolean invokedOnReference) {
+  @RequiredUIAccess
+  public static CompletableFuture<InlineHandler.Settings> inlineMethodSettings(GrMethod method, Editor editor, boolean invokedOnReference) {
 
     Project project = method.getProject();
     if (method.isConstructor()) {
       String message = GroovyRefactoringBundle.message("refactoring.cannot.be.applied.to.constructors", REFACTORING_NAME);
       showErrorMessage(message, project, editor);
-      return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+      return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
     }
 
     if (invokedOnReference) {
       PsiReference reference = editor != null ? TargetElementUtil.findReference(editor, editor.getCaretModel().getOffset()) : null;
-      if (reference == null) return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+      if (reference == null) return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
 
       PsiElement element = reference.getElement();
 
       if (!(element instanceof GrExpression && element.getParent() instanceof GrCallExpression)) {
         String message = GroovyRefactoringBundle.message("refactoring.is.available.only.for.method.calls", REFACTORING_NAME);
         showErrorMessage(message, project, editor);
-        return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+        return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
       }
 
       GrCallExpression call = (GrCallExpression)element.getParent();
@@ -99,7 +102,7 @@ public class GroovyInlineMethodUtil {
       if (PsiTreeUtil.getParentOfType(element, GrParameter.class) != null) {
         String message = GroovyRefactoringBundle.message("refactoring.is.not.supported.in.parameter.initializers", REFACTORING_NAME);
         showErrorMessage(message, project, editor);
-        return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+        return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
       }
 
 
@@ -107,14 +110,14 @@ public class GroovyInlineMethodUtil {
       if (hasBadReturns(method) && !isTailMethodCall(call)) {
         String message = GroovyRefactoringBundle.message("refactoring.is.not.supported.when.return.statement.interrupts.the.execution.flow", REFACTORING_NAME);
         showErrorMessage(message, project, editor);
-        return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+        return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
       }
     }
     else {
       if (hasBadReturns(method)) {
         String message = GroovyRefactoringBundle.message("refactoring.is.not.supported.when.return.statement.interrupts.the.execution.flow", REFACTORING_NAME);
         showErrorMessage(message, project, editor);
-        return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+        return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
       }
     }
 
@@ -123,7 +126,7 @@ public class GroovyInlineMethodUtil {
                        ? GroovyRefactoringBundle.message("refactoring.cannot.be.applied.to.abstract.methods", REFACTORING_NAME)
                        : GroovyRefactoringBundle.message("refactoring.cannot.be.applied.no.sources.attached", REFACTORING_NAME);
       showErrorMessage(message, project, editor);
-      return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
+      return CompletableFuture.completedFuture(InlineHandler.Settings.CANNOT_INLINE_SETTINGS);
     }
 
     return inlineMethodDialogResult(method, project, invokedOnReference);
@@ -174,30 +177,20 @@ public class GroovyInlineMethodUtil {
   /**
    * Shows dialog with question to inline
    */
-  @Nullable
-  private static InlineHandler.Settings inlineMethodDialogResult(GrMethod method, Project project, boolean invokedOnReference) {
+  @RequiredUIAccess
+  private static CompletableFuture<InlineHandler.Settings> inlineMethodDialogResult(GrMethod method, Project project, boolean invokedOnReference) {
     Application application = ApplicationManager.getApplication();
-    if (!application.isUnitTestMode()) {
-      final InlineMethodDialog dialog = new InlineMethodDialog(project, method, invokedOnReference, checkMethodForRecursion(method));
-
-      dialog.show();
-      if (!dialog.isOK()) {
+    if (application.isUnitTestMode()) {
+      return CompletableFuture.<InlineHandler.Settings>completedFuture(() -> true);
+    }
+    InlineMethodDialog dialog = new InlineMethodDialog(project, method, invokedOnReference, checkMethodForRecursion(method));
+    return dialog.showAsync().<InlineHandler.Settings>handle((value, error) -> {
+      if (error != null || value == null) {
         return InlineHandler.Settings.CANNOT_INLINE_SETTINGS;
       }
-      else {
-        return new InlineHandler.Settings() {
-          public boolean isOnlyOneReferenceToInline() {
-            return dialog.isInlineThisOnly();
-          }
-        };
-      }
-    }
-    return new InlineHandler.Settings() {
-      public boolean isOnlyOneReferenceToInline() {
-        return true;
-      }
-    };
-
+      boolean inlineThisOnly = dialog.isInlineThisOnly();
+      return () -> inlineThisOnly;
+    });
   }
 
   private static boolean hasBadReturns(GrMethod method) {
@@ -371,36 +364,32 @@ public class GroovyInlineMethodUtil {
                               PsiMethod method,
                               boolean invokedOnReference,
                               boolean allowInlineThisOnly) {
-      super(project, true, method);
+      super(project, method, GroovyRefactoringLocalize.inlineMethodTitle());
       myMethod = method;
       myAllowInlineThisOnly = allowInlineThisOnly;
       myInvokedOnReference = invokedOnReference;
-
-      setTitle(REFACTORING_NAME);
-
-      init();
     }
 
     @Override
-    protected String getBorderTitle() {
-      return GroovyRefactoringBundle.message("inline.method.border.title");
+    protected LocalizeValue getBorderTitle() {
+      return GroovyRefactoringLocalize.inlineMethodBorderTitle();
     }
 
     @Override
-    protected String getNameLabelText() {
-      return GroovyRefactoringBundle.message("inline.method.label", GroovyRefactoringUtil.getMethodSignature(myMethod));
+    protected LocalizeValue getNameLabelText() {
+      return GroovyRefactoringLocalize.inlineMethodLabel(GroovyRefactoringUtil.getMethodSignature(myMethod));
     }
 
     @Override
-    protected String getInlineAllText() {
+    protected LocalizeValue getInlineAllText() {
       return myMethod.isWritable()
-             ? GroovyRefactoringBundle.message("all.invocations.and.remove.the.method")
-             : GroovyRefactoringBundle.message("all.invocations.in.project");
+             ? GroovyRefactoringLocalize.allInvocationsAndRemoveTheMethod()
+             : GroovyRefactoringLocalize.allInvocationsInProject();
     }
 
     @Override
-    protected String getInlineThisText() {
-      return GroovyRefactoringBundle.message("this.invocation.only.and.keep.the.method");
+    protected LocalizeValue getInlineThisText() {
+      return GroovyRefactoringLocalize.thisInvocationOnlyAndKeepTheMethod();
     }
 
     @Override
@@ -409,16 +398,22 @@ public class GroovyInlineMethodUtil {
     }
 
     @Override
+    protected boolean hasPreviewButton() {
+      return false;
+    }
+
+    @Override
+    @RequiredUIAccess
     protected void doAction() {
-      if (getOKAction().isEnabled()) {
-        close(OK_EXIT_CODE);
-      }
+      closeOKAction();
     }
 
-    protected void doHelpAction() {
-      HelpManager.getInstance().invokeHelp(HelpID.INLINE_METHOD);
+    @Override
+    public @org.jspecify.annotations.Nullable String getHelpId() {
+      return HelpID.INLINE_METHOD;
     }
 
+    @Override
     protected boolean canInlineThisOnly() {
       return myAllowInlineThisOnly;
     }
