@@ -381,7 +381,8 @@ public class GrIntroduceConstantDialog extends RefactoringDialogDescriptor
                 .showAsync(myProject)
                 .whenCompleteAsync((ok, error) -> {
                     if (Boolean.TRUE.equals(ok)) {
-                        finishOK(targetClassInfo, targetClassName);
+                        targetClassInfo.chooseDirectoryAsync()
+                            .whenCompleteAsync((directory, chooseError) -> finishOK(targetClassInfo, targetClassName), uiAccess);
                     }
                 }, uiAccess);
             return;
@@ -400,6 +401,7 @@ public class GrIntroduceConstantDialog extends RefactoringDialogDescriptor
 
     private static class TargetClassInfo {
         private PsiClass myTargetClass;
+        private @Nullable PsiDirectory myChosenDirectory;
 
         String myQualifiedName;
         PsiDirectory myBaseDirectory;
@@ -417,16 +419,53 @@ public class GrIntroduceConstantDialog extends RefactoringDialogDescriptor
             myProject = project;
         }
 
+        /**
+         * Asks the user for the directory of the class still to be created when its package spans several directories.
+         * Without an answer the class is not created.
+         */
+        @RequiredUIAccess
+        public CompletableFuture<@Nullable PsiDirectory> chooseDirectoryAsync() {
+            if (myTargetClass != null) {
+                return CompletableFuture.completedFuture(null);
+            }
+            GlobalSearchScope scope = GlobalSearchScope.projectScope(myProject);
+            if (JavaPsiFacade.getInstance(myProject).findClass(myQualifiedName, scope) != null) {
+                return CompletableFuture.completedFuture(null);
+            }
+            PsiPackage psiPackage = JavaPsiFacade.getInstance(myProject).findPackage(StringUtil.getPackageName(myQualifiedName));
+            if (psiPackage == null) {
+                return CompletableFuture.completedFuture(null);
+            }
+            PsiDirectory[] directories = psiPackage.getDirectories(GlobalSearchScope.allScope(myProject));
+            if (directories.length <= 1) {
+                return CompletableFuture.completedFuture(null);
+            }
+            return DirectoryChooserUtil.chooseDirectoryAsync(directories, null, myProject, new HashMap<>())
+                .thenApply(directory -> {
+                    myChosenDirectory = directory;
+                    return directory;
+                });
+        }
+
         @RequiredReadAction
         public @Nullable PsiClass getTargetClass() {
             if (myTargetClass == null) {
-                myTargetClass = getTargetClass(myQualifiedName, myBaseDirectory, myProject, myModule);
+                myTargetClass = getTargetClass(myQualifiedName, myBaseDirectory, myProject, myModule, myChosenDirectory);
             }
             return myTargetClass;
         }
 
+        /**
+         * @param chosenDirectory the directory {@link #chooseDirectoryAsync()} asked for, when the package spans several
+         */
         @RequiredReadAction
-        private static @Nullable PsiClass getTargetClass(String qualifiedName, PsiDirectory baseDirectory, Project project, Module module) {
+        private static @Nullable PsiClass getTargetClass(
+            String qualifiedName,
+            PsiDirectory baseDirectory,
+            Project project,
+            Module module,
+            @Nullable PsiDirectory chosenDirectory
+        ) {
             GlobalSearchScope scope = GlobalSearchScope.projectScope(project);
 
             PsiClass targetClass = JavaPsiFacade.getInstance(project).findClass(qualifiedName, scope);
@@ -439,9 +478,7 @@ public class GrIntroduceConstantDialog extends RefactoringDialogDescriptor
             PsiDirectory psiDirectory;
             if (psiPackage != null) {
                 PsiDirectory[] directories = psiPackage.getDirectories(GlobalSearchScope.allScope(project));
-                psiDirectory = directories.length > 1
-                    ? DirectoryChooserUtil.chooseDirectory(directories, null, project, new HashMap<>())
-                    : directories[0];
+                psiDirectory = directories.length > 1 ? chosenDirectory : directories[0];
             }
             else {
                 psiDirectory = PackageUtil.findOrCreateDirectoryForPackage(module, packageName, baseDirectory, false);
