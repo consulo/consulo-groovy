@@ -21,6 +21,7 @@ import consulo.application.ApplicationManager;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.refactoring.rename.inplace.VariableInplaceRenamer;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
@@ -111,7 +112,7 @@ public class EachToForIntention extends Intention {
             return;
         }
 
-        if (ApplicationManager.getApplication().isUnitTestMode()) {
+        if (ApplicationManager.getApplication().isUnitTestMode() || IntentionPreviewUtils.isIntentionPreviewActive()) {
             return;
         }
 

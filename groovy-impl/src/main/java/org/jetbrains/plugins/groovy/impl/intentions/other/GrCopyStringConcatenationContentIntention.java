@@ -18,7 +18,9 @@ package org.jetbrains.plugins.groovy.impl.intentions.other;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -82,5 +84,12 @@ public class GrCopyStringConcatenationContentIntention extends Intention {
                     && satisfiedBy(binaryExpr.getRightOperand());
             }
         };
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

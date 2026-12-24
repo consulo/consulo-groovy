@@ -31,10 +31,13 @@ import consulo.ide.impl.ui.impl.PopupChooserBuilder;
 import consulo.java.analysis.impl.localize.JavaQuickFixLocalize;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.SmartPointerManager;
 import consulo.language.psi.SmartPsiElementPointer;
 import consulo.language.psi.scope.GlobalSearchScope;
+import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.proximity.PsiProximityComparator;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -204,5 +207,23 @@ public class GroovyStaticImportMethodFix implements SyntheticIntentionAction {
             myCandidates = getMethodsToImport();
         }
         return myCandidates;
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        GrMethodCall call = myMethodCall.getElement();
+        if (call == null || call.getContainingFile() != IntentionPreviewUtils.getOriginalFile(psiFile)) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        List<PsiMethod> candidates = getCandidates();
+        GrMethodCall copy = PsiTreeUtil.findSameElementInCopy(call, psiFile);
+        GrReferenceExpression expression = copy == null ? null : getMethodExpression(copy);
+        if (candidates.size() != 1 || expression == null) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        expression.bindToElementViaStaticImport(candidates.get(0));
+        return IntentionPreviewInfo.DIFF;
     }
 }

@@ -16,7 +16,6 @@
 package org.jetbrains.plugins.groovy.impl.intentions.style;
 
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorEx;
 import consulo.codeEditor.HighlighterIterator;
 import consulo.codeEditor.SelectionModel;
 import consulo.document.Document;
@@ -24,6 +23,7 @@ import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.language.ast.IElementType;
 import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -66,7 +66,7 @@ public class RemoveUnnecessarySemicolonsIntention implements IntentionAction {
         }
 
         if (selectionModel.hasSelection()) {
-            HighlighterIterator iterator = ((EditorEx) editor).getHighlighter().createIterator(selectionModel.getSelectionStart());
+            HighlighterIterator iterator = editor.getHighlighter().createIterator(selectionModel.getSelectionStart());
             int end = selectionModel.getSelectionEnd();
             while (!iterator.atEnd()) {
                 if (iterator.getTokenType() == GroovyTokenTypes.mSEMI) {
@@ -139,7 +139,7 @@ public class RemoveUnnecessarySemicolonsIntention implements IntentionAction {
                 removed = checkAndRemove(project, semicolon, document) || removed;
             }
 
-            if (!removed) {
+            if (!removed && !IntentionPreviewUtils.isIntentionPreviewActive()) {
                 CommonRefactoringUtil.showErrorHint(
                     project,
                     editor,
@@ -166,6 +166,9 @@ public class RemoveUnnecessarySemicolonsIntention implements IntentionAction {
                 return;
             }
             if (checkAndRemove(project, PsiTreeUtil.prevLeaf(element), document)) {
+                return;
+            }
+            if (IntentionPreviewUtils.isIntentionPreviewActive()) {
                 return;
             }
 

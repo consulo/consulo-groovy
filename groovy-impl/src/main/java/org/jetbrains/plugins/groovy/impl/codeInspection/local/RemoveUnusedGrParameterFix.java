@@ -1,10 +1,12 @@
 package org.jetbrains.plugins.groovy.impl.codeInspection.local;
 
 import com.intellij.java.impl.refactoring.util.CanonicalTypes;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -82,5 +84,18 @@ public class RemoveUnusedGrParameterFix implements IntentionAction {
     @Override
     public boolean startInWriteAction() {
         return false;
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        PsiElement at = psiFile.findElementAt(editor.getCaretModel().getOffset());
+        GrParameter parameter = PsiTreeUtil.getParentOfType(at, GrParameter.class);
+        if (parameter == null) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        parameter.delete();
+        return IntentionPreviewInfo.DIFF;
     }
 }

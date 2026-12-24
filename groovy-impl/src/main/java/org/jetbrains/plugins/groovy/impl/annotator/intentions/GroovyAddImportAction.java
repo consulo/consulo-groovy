@@ -21,10 +21,14 @@ import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiExpression;
 import com.intellij.java.language.psi.PsiMember;
 import consulo.annotation.access.RequiredReadAction;
+import consulo.codeEditor.Editor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
+import consulo.project.Project;
 import consulo.util.lang.Comparing;
 import jakarta.annotation.Nonnull;
+import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.lang.psi.GrReferenceElement;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariable;
@@ -39,8 +43,27 @@ import java.util.List;
  * @author peter
  */
 public class GroovyAddImportAction extends ImportClassFixBase<GrReferenceElement, GrReferenceElement> {
+    private final GrReferenceElement myReference;
+
     public GroovyAddImportAction(GrReferenceElement ref) {
         super(ref, ref);
+        myReference = ref;
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        if (!(myReference.getContainingFile() instanceof GroovyFile file)) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        StringBuilder imports = new StringBuilder();
+        for (GrImportStatement importStatement : file.getImportStatements()) {
+            imports.append(importStatement.getText()).append('\n');
+        }
+        String before = imports.toString();
+        String after = before + "import package1.package2." + myReference.getReferenceName();
+        return new IntentionPreviewInfo.CustomDiff(GroovyFileType.GROOVY_FILE_TYPE, file.getName(), before, after);
     }
 
     @Override

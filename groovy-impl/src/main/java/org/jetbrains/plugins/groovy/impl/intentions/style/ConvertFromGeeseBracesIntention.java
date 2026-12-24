@@ -23,7 +23,6 @@ import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.language.ast.IElementType;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
-import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -120,10 +119,8 @@ public class ConvertFromGeeseBracesIntention extends Intention {
         }
         LOG.assertTrue(GeeseUtil.isClosureRBrace(element));
 
-        PsiDocumentManager.getInstance(project).commitAllDocuments();
-
         PsiFile file = element.getContainingFile();
-        Document document = PsiDocumentManager.getInstance(project).getDocument(file);
+        Document document = file.getViewProvider().getDocument();
 
         PsiElement first = null;
         PsiElement last = null;

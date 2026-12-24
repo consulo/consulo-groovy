@@ -15,10 +15,12 @@
  */
 package org.jetbrains.plugins.groovy.impl.codeInspection.naming;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ApplicationManager;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.RefactoringFactory;
 import consulo.language.editor.refactoring.RenameRefactoring;
 import consulo.language.editor.refactoring.action.RefactoringActionHandler;
@@ -86,5 +88,12 @@ public class RenameFix extends GroovyFix {
                 factory.createRename(elementToRename, targetName);
             renameRefactoring.run();
         }
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull ProblemDescriptor previewDescriptor) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

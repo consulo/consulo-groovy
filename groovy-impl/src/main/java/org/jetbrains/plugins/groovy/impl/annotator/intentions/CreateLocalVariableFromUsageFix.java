@@ -15,9 +15,11 @@
  */
 package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 
+import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.impl.intentions.base.IntentionUtils;
 import com.intellij.java.language.psi.JavaPsiFacade;
 import com.intellij.java.language.psi.PsiClassType;
+import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
@@ -25,6 +27,7 @@ import consulo.fileEditor.FileEditorManager;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.ide.impl.idea.codeInsight.CodeInsightUtilBase;
 import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.template.Template;
 import consulo.language.editor.template.TemplateBuilder;
 import consulo.language.editor.template.TemplateBuilderFactory;
@@ -135,5 +138,22 @@ public class CreateLocalVariableFromUsageFix implements SyntheticIntentionAction
     @Override
     public boolean startInWriteAction() {
         return true;
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        TypeConstraint[] constraints = GroovyExpectedTypesProvider.calculateTypeConstraints(myRefExpression);
+        PsiType type = constraints.length == 0 || PsiType.VOID.equals(constraints[0].getType())
+            ? PsiType.getJavaLangObject(myRefExpression.getManager(), myRefExpression.getResolveScope())
+            : constraints[0].getType();
+        GrVariableDeclaration declaration = GroovyPsiElementFactory.getInstance(project).createVariableDeclaration(
+            ArrayUtil.EMPTY_STRING_ARRAY,
+            "",
+            type,
+            myRefExpression.getReferenceName()
+        );
+        return new IntentionPreviewInfo.CustomDiff(GroovyFileType.GROOVY_FILE_TYPE, "", declaration.getText());
     }
 }

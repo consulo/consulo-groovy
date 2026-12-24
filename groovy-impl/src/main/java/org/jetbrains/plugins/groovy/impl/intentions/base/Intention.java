@@ -26,7 +26,6 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
-import org.jetbrains.plugins.groovy.impl.annotator.intentions.QuickfixUtil;
 import org.jetbrains.plugins.groovy.impl.intentions.utils.BoolUtils;
 import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringUtil;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFileBase;
@@ -35,6 +34,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpres
 
 
 public abstract class Intention implements IntentionAction {
+    @SafeFieldForPreview
     private final PsiElementPredicate predicate;
 
     /**
@@ -47,9 +47,6 @@ public abstract class Intention implements IntentionAction {
 
     @RequiredWriteAction
     public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-        if (!QuickfixUtil.ensureFileWritable(project, file)) {
-            return;
-        }
         PsiElement element = findMatchingElement(file, editor);
         if (element == null) {
             return;
@@ -141,5 +138,12 @@ public abstract class Intention implements IntentionAction {
     @Override
     public boolean startInWriteAction() {
         return true;
+    }
+
+    @Nullable
+    @Override
+    public PsiElement getElementToMakeWritable(@Nonnull PsiFile currentFile) {
+        // an intention which starts the write action itself changes the current file too
+        return currentFile;
     }
 }

@@ -23,7 +23,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
-import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
@@ -66,8 +65,6 @@ public class ReplaceAbstractClassInstanceByMapIntention extends Intention {
     @Override
     @RequiredWriteAction
     protected void processIntention(@Nonnull PsiElement psiElement, Project project, Editor editor) throws IncorrectOperationException {
-        PsiDocumentManager.getInstance(project).commitAllDocuments();
-
         GrCodeReferenceElement ref = (GrCodeReferenceElement) psiElement;
         GrAnonymousClassDefinition anonymous = (GrAnonymousClassDefinition) ref.getParent();
         GrNewExpression newExpr = (GrNewExpression) anonymous.getParent();

@@ -25,6 +25,7 @@ import consulo.application.progress.ProgressManager;
 import consulo.application.progress.Task;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiElement;
@@ -600,5 +601,12 @@ public class ConvertParameterToMapEntryIntention extends Intention {
             return CompletableFuture.completedFuture(Boolean.TRUE);
         }
         return new ConflictsDialogDescriptor(project, conflicts).showAsync();
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

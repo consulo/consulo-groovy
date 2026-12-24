@@ -138,6 +138,8 @@ public class GrSetStrongTypeIntention extends Intention {
         TextRange range = afterPostprocess.getTextRange();
         Document document = editor.getDocument();
         document.deleteString(range.getStartOffset(), range.getEndOffset());
+        // the caret of a preview editor does not follow the document
+        editor.getCaretModel().moveToOffset(range.getStartOffset());
 
         TemplateManager templateManager = TemplateManager.getInstance(project);
         templateManager.startTemplate(editor, template);

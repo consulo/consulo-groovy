@@ -18,7 +18,10 @@ package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiModifier;
 import consulo.annotation.access.RequiredReadAction;
+import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -28,6 +31,8 @@ import org.jetbrains.plugins.groovy.impl.lang.psi.util.GrStaticChecker;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrReferenceExpression;
 import org.jetbrains.plugins.groovy.lang.psi.expectedTypes.GroovyExpectedTypesProvider;
 import org.jetbrains.plugins.groovy.lang.psi.expectedTypes.TypeConstraint;
+
+import java.util.List;
 
 /**
  * @author ven
@@ -76,5 +81,17 @@ public class CreateFieldFromUsageFix extends GrCreateFromUsageBaseFix {
     @Override
     protected boolean canBeTargetClass(PsiClass psiClass) {
         return super.canBeTargetClass(psiClass) && !psiClass.isInterface() && !psiClass.isAnnotationType();
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        List<PsiClass> classes = getTargetClasses();
+        if (classes.isEmpty()) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        PsiClass targetClass = classes.get(0);
+        return new CreateFieldFix(targetClass).generatePreview(project, generateModifiers(targetClass), myReferenceName);
     }
 }

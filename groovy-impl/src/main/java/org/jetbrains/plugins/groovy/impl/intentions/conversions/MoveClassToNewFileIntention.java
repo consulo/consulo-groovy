@@ -15,10 +15,12 @@
  */
 package org.jetbrains.plugins.groovy.impl.intentions.conversions;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
@@ -93,5 +95,12 @@ public class MoveClassToNewFileIntention extends Intention {
     @Override
     protected PsiElementPredicate getElementPredicate() {
         return new ClassNameDiffersFromFileNamePredicate(null, true);
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

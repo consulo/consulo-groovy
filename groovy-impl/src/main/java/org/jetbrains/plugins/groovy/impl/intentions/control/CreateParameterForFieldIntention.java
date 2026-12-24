@@ -33,8 +33,10 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorPopupHelper;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.ide.impl.ui.impl.PopupChooserBuilder;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.ui.DefaultPsiElementCellRenderer;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiModificationTracker;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -348,5 +350,12 @@ public class CreateParameterForFieldIntention extends Intention {
             }
         }
         return result;
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

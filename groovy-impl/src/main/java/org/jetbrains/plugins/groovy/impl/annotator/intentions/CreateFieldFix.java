@@ -19,7 +19,9 @@ import com.intellij.java.impl.codeInsight.daemon.impl.quickfix.CreateFieldFromUs
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import com.intellij.java.language.psi.util.PsiUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.template.Template;
 import consulo.language.editor.template.TemplateManager;
 import consulo.language.psi.PsiElement;
@@ -27,8 +29,11 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.impl.intentions.base.IntentionUtils;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.GrModifier;
+import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariableDeclaration;
 import org.jetbrains.plugins.groovy.lang.psi.expectedTypes.TypeConstraint;
 import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
 import org.jetbrains.plugins.groovy.lang.psi.util.GroovyCommonClassNames;
@@ -59,18 +64,9 @@ public class CreateFieldFix {
         @Nonnull TypeConstraint[] typeConstraints,
         @Nonnull PsiElement context
     ) throws IncorrectOperationException {
-        JVMElementFactory factory = JVMElementFactories.getFactory(myTargetClass.getLanguage(), project);
-        if (factory == null) {
+        PsiField field = createField(project, modifiers, fieldName);
+        if (field == null) {
             return;
-        }
-
-        PsiField field = factory.createField(fieldName, PsiType.INT);
-        if (myTargetClass instanceof GroovyScriptClass) {
-            field.getModifierList().addAnnotation(GroovyCommonClassNames.GROOVY_TRANSFORM_FIELD);
-        }
-
-        for (@GrModifier.ModifierConstant String modifier : modifiers) {
-            PsiUtil.setModifierProperty(field, modifier, true);
         }
 
         field = CreateFieldFromUsageHelper.insertField(myTargetClass, field, context);
@@ -84,5 +80,47 @@ public class CreateFieldFix {
             TemplateManager manager = TemplateManager.getInstance(project);
             manager.startTemplate(newEditor, template);
         });
+    }
+
+    @Nonnull
+    @RequiredReadAction
+    IntentionPreviewInfo generatePreview(
+        @Nonnull Project project,
+        @Nonnull @GrModifier.ModifierConstant String[] modifiers,
+        @Nonnull String fieldName
+    ) {
+        PsiField field = createField(project, modifiers, fieldName);
+        if (field == null) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        PsiElement declaration = field.getParent() instanceof GrVariableDeclaration varDeclaration ? varDeclaration : field;
+        return new IntentionPreviewInfo.CustomDiff(
+            GroovyFileType.GROOVY_FILE_TYPE,
+            myTargetClass.getName(),
+            "",
+            declaration.getText()
+        );
+    }
+
+    @Nullable
+    private PsiField createField(
+        @Nonnull Project project,
+        @Nonnull @GrModifier.ModifierConstant String[] modifiers,
+        @Nonnull String fieldName
+    ) {
+        JVMElementFactory factory = JVMElementFactories.getFactory(myTargetClass.getLanguage(), project);
+        if (factory == null) {
+            return null;
+        }
+
+        PsiField field = factory.createField(fieldName, PsiType.INT);
+        if (myTargetClass instanceof GroovyScriptClass) {
+            field.getModifierList().addAnnotation(GroovyCommonClassNames.GROOVY_TRANSFORM_FIELD);
+        }
+
+        for (@GrModifier.ModifierConstant String modifier : modifiers) {
+            PsiUtil.setModifierProperty(field, modifier, true);
+        }
+        return field;
     }
 }

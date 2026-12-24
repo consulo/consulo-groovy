@@ -21,9 +21,6 @@ import com.intellij.java.language.psi.PsiClassType;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.util.PsiTypesUtil;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.language.editor.FileModificationService;
-import consulo.language.psi.PsiFile;
-import consulo.project.Project;
 import consulo.util.collection.ArrayUtil;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.annotator.intentions.dynamic.ParamInfo;
@@ -74,10 +71,6 @@ public class QuickfixUtil {
         else {
             return false;
         }
-    }
-
-    public static boolean ensureFileWritable(Project project, PsiFile file) {
-        return FileModificationService.getInstance().preparePsiElementsForWrite(file);
     }
 
     public static List<ParamInfo> swapArgumentsAndTypes(String[] names, PsiType[] types) {

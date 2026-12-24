@@ -27,6 +27,7 @@ import consulo.application.WriteAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -41,11 +42,13 @@ import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.Messages;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.impl.actions.GroovyTemplatesFactory;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.impl.lang.GrCreateClassKind;
 import org.jetbrains.plugins.groovy.lang.psi.GrReferenceElement;
+import org.jetbrains.plugins.groovy.lang.psi.GroovyFileBase;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefinition;
 
 /**
@@ -166,5 +169,30 @@ public abstract class CreateClassActionBase extends Intention implements Synthet
     @Override
     protected PsiElementPredicate getElementPredicate() {
         return element -> myRefElement.isValid();
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        String name = myRefElement.getReferenceName();
+        if (name == null || !(myRefElement.getContainingFile() instanceof GroovyFileBase file)) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        String packageName = file.getPackageName();
+        String packageText = packageName.isEmpty() ? "" : "package " + packageName + "\n\n";
+        String keyword = switch (getType()) {
+            case CLASS -> "class";
+            case INTERFACE -> "interface";
+            case TRAIT -> "trait";
+            case ENUM -> "enum";
+            case ANNOTATION -> "@interface";
+        };
+        return new IntentionPreviewInfo.CustomDiff(
+            GroovyFileType.GROOVY_FILE_TYPE,
+            name + ".groovy",
+            "",
+            packageText + keyword + " " + name + " {\n}"
+        );
     }
 }

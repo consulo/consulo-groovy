@@ -19,6 +19,7 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.RefactoringFactory;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -64,5 +65,12 @@ public class RenameFileWithClassIntention extends Intention implements Consumer<
         String name = def.getName();
         PsiFile file = def.getContainingFile();
         myNewFileName = name + "." + FileUtil.getExtension(file.getName());
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

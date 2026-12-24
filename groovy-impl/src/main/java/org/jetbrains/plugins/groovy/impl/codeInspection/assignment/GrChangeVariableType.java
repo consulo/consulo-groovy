@@ -17,8 +17,10 @@ package org.jetbrains.plugins.groovy.impl.codeInspection.assignment;
 
 import com.intellij.java.language.psi.JavaPsiFacade;
 import com.intellij.java.language.psi.PsiType;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.groovy.impl.localize.GroovyInspectionLocalize;
 import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
@@ -42,6 +44,20 @@ public class GrChangeVariableType extends GroovyFix {
     public GrChangeVariableType(PsiType type, String name) {
         myType = type.getCanonicalText();
         myName = name;
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull ProblemDescriptor previewDescriptor) {
+        PsiElement element = previewDescriptor.getPsiElement();
+        if (element instanceof GrReferenceExpression ref
+            && ref.resolve() instanceof GrVariable variable
+            && variable.getContainingFile() != element.getContainingFile()) {
+            // the variable is not in the copy
+            return IntentionPreviewInfo.EMPTY;
+        }
+        return super.generatePreview(project, previewDescriptor);
     }
 
     @Override

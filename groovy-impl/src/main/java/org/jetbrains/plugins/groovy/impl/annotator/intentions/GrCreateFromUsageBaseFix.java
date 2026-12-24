@@ -132,7 +132,7 @@ public abstract class GrCreateFromUsageBaseFix extends Intention implements Synt
     protected abstract void invokeImpl(Project project, @Nonnull PsiClass targetClass);
 
     @RequiredReadAction
-    private List<PsiClass> getTargetClasses() {
+    protected List<PsiClass> getTargetClasses() {
         GrReferenceExpression ref = getRefExpr();
         boolean compileStatic = PsiUtil.isCompileStatic(ref) || GrStaticChecker.isPropertyAccessInStaticMethod(ref);
         PsiClass targetClass = QuickfixUtil.findTargetClass(ref, compileStatic);

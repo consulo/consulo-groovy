@@ -15,18 +15,14 @@
  */
 package org.jetbrains.plugins.groovy.impl.codeInspection;
 
-import com.intellij.java.language.psi.JavaPsiFacade;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.virtualFileSystem.ReadonlyStatusHandler;
-import consulo.virtualFileSystem.VirtualFile;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
 import org.jetbrains.plugins.groovy.lang.psi.api.formatter.GrControlStatement;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrBlockStatement;
@@ -47,9 +43,6 @@ public abstract class GroovyFix implements LocalQuickFix {
         if (problemElement == null || !problemElement.isValid()) {
             return;
         }
-        if (isQuickFixOnReadOnlyFile(problemElement)) {
-            return;
-        }
         try {
             doFix(project, descriptor);
         }
@@ -63,19 +56,6 @@ public abstract class GroovyFix implements LocalQuickFix {
 
     protected abstract void doFix(Project project, ProblemDescriptor descriptor)
         throws IncorrectOperationException;
-
-    private static boolean isQuickFixOnReadOnlyFile(PsiElement problemElement) {
-        PsiFile containingPsiFile = problemElement.getContainingFile();
-        if (containingPsiFile == null) {
-            return false;
-        }
-        VirtualFile virtualFile = containingPsiFile.getVirtualFile();
-        JavaPsiFacade facade = JavaPsiFacade.getInstance(problemElement.getProject());
-        Project project = facade.getProject();
-        ReadonlyStatusHandler handler = ReadonlyStatusHandler.getInstance(project);
-        ReadonlyStatusHandler.OperationStatus status = handler.ensureFilesWritable(virtualFile);
-        return status.hasReadonlyFiles();
-    }
 
     @RequiredWriteAction
     protected static void replaceExpression(GrExpression expression, String newExpression) {

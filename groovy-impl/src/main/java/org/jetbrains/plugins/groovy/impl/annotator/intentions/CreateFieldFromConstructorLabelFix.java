@@ -16,8 +16,10 @@
 package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 
 import com.intellij.java.language.psi.PsiType;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -76,5 +78,15 @@ public class CreateFieldFromConstructorLabelFix extends GroovyFix {
     @RequiredUIAccess
     protected void doFix(Project project, ProblemDescriptor descriptor) throws IncorrectOperationException {
         myFix.doFix(project, ArrayUtil.EMPTY_STRING_ARRAY, getFieldName(), calculateTypeConstrains(), myNamedArgument);
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull ProblemDescriptor previewDescriptor) {
+        String fieldName = getFieldName();
+        return fieldName == null
+            ? IntentionPreviewInfo.EMPTY
+            : myFix.generatePreview(project, ArrayUtil.EMPTY_STRING_ARRAY, fieldName);
     }
 }

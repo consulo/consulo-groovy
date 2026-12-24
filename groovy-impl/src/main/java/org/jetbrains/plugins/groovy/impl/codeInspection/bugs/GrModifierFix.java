@@ -18,6 +18,7 @@ package org.jetbrains.plugins.groovy.impl.codeInspection.bugs;
 import com.intellij.java.language.psi.*;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
@@ -51,6 +52,7 @@ public class GrModifierFix extends GroovyFix {
     @Nonnull
     private final LocalizeValue myText;
     private final boolean myDoSet;
+    @SafeFieldForPreview
     private final Function<ProblemDescriptor, PsiModifierList> myModifierListProvider;
 
     public GrModifierFix(
@@ -108,6 +110,10 @@ public class GrModifierFix extends GroovyFix {
     @Override
     protected void doFix(Project project, ProblemDescriptor descriptor) throws IncorrectOperationException {
         PsiModifierList modifierList = getModifierList(descriptor);
+        // the member can be in another file than the current one
+        if (!IntentionPreviewUtils.prepareElementForWrite(modifierList)) {
+            return;
+        }
         modifierList.setModifierProperty(myModifier, myDoSet);
     }
 

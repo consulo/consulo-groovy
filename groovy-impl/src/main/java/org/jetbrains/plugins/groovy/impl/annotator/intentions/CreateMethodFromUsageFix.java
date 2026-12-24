@@ -19,8 +19,10 @@ import com.intellij.java.impl.codeInsight.generation.OverrideImplementUtil;
 import com.intellij.java.impl.codeInsight.generation.PsiGenerationInfo;
 import com.intellij.java.language.psi.*;
 import consulo.annotation.access.RequiredReadAction;
+import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -28,6 +30,7 @@ import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.intentions.base.IntentionUtils;
 import org.jetbrains.plugins.groovy.impl.lang.psi.util.GrStaticChecker;
@@ -41,6 +44,8 @@ import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.TypesUt
 import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
 import org.jetbrains.plugins.groovy.lang.psi.util.GrTraitUtil;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
+
+import java.util.List;
 
 /**
  * @author ven
@@ -57,9 +62,55 @@ public class CreateMethodFromUsageFix extends GrCreateFromUsageBaseFix implement
         return GroovyLocalize.createMethodFromUsage(getMethodName());
     }
 
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        List<PsiClass> classes = getTargetClasses();
+        if (classes.isEmpty()) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        PsiClass targetClass = classes.get(0);
+        MethodData data = generateMethod(targetClass, true);
+        return new IntentionPreviewInfo.CustomDiff(
+            GroovyFileType.GROOVY_FILE_TYPE,
+            targetClass.getName(),
+            "",
+            data.method().getText()
+        );
+    }
+
     @Override
     @RequiredReadAction
     protected void invokeImpl(Project project, @Nonnull PsiClass targetClass) {
+        MethodData data = generateMethod(targetClass, false);
+
+        PsiElement context = PsiTreeUtil.getParentOfType(getRefExpr(), PsiClass.class, PsiMethod.class, PsiFile.class);
+        IntentionUtils.createTemplateForMethod(
+            data.argTypes(),
+            data.paramTypesExpressions(),
+            data.method(),
+            targetClass,
+            data.constraints(),
+            false,
+            context
+        );
+    }
+
+    private record MethodData(
+        PsiMethod method,
+        PsiType[] argTypes,
+        ChooseTypeExpression[] paramTypesExpressions,
+        TypeConstraint[] constraints
+    ) {
+    }
+
+    /**
+     * @param readOnly true to only create the method, false to insert it into the target class too
+     */
+    @Nonnull
+    @RequiredReadAction
+    private MethodData generateMethod(@Nonnull PsiClass targetClass, boolean readOnly) {
         JVMElementFactory factory =
             JVMElementFactoryProvider.forLanguage(targetClass.getProject(), targetClass.getLanguage());
         assert factory != null;
@@ -78,7 +129,9 @@ public class CreateMethodFromUsageFix extends GrCreateFromUsageBaseFix implement
         TypeConstraint[] constraints = getReturnTypeConstraints();
 
         PsiGenerationInfo<PsiMethod> info = OverrideImplementUtil.createGenerationInfo(method);
-        info.insert(targetClass, findInsertionAnchor(info, targetClass), false);
+        if (!readOnly) {
+            info.insert(targetClass, findInsertionAnchor(info, targetClass), false);
+        }
         method = info.getPsiMember();
 
         if (shouldBeAbstract(targetClass)) {
@@ -88,16 +141,7 @@ public class CreateMethodFromUsageFix extends GrCreateFromUsageBaseFix implement
             }
         }
 
-        PsiElement context = PsiTreeUtil.getParentOfType(ref, PsiClass.class, PsiMethod.class, PsiFile.class);
-        IntentionUtils.createTemplateForMethod(
-            argTypes,
-            paramTypesExpressions,
-            method,
-            targetClass,
-            constraints,
-            false,
-            context
-        );
+        return new MethodData(method, argTypes, paramTypesExpressions, constraints);
     }
 
     @Nonnull

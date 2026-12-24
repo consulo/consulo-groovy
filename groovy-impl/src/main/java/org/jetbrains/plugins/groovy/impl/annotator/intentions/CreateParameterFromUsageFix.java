@@ -21,11 +21,14 @@ import com.intellij.java.impl.refactoring.changeSignature.ParameterInfoImpl;
 import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.util.PsiTypesUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
@@ -33,6 +36,7 @@ import consulo.project.Project;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.annotation.Nonnull;
+import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.impl.refactoring.changeSignature.GrChangeSignatureDialog;
@@ -40,6 +44,7 @@ import org.jetbrains.plugins.groovy.impl.refactoring.changeSignature.GrMethodDes
 import org.jetbrains.plugins.groovy.impl.refactoring.changeSignature.GrParameterInfo;
 import org.jetbrains.plugins.groovy.impl.refactoring.convertToJava.GroovyToJavaGenerator;
 import org.jetbrains.plugins.groovy.impl.refactoring.ui.MethodOrClosureScopeChooser;
+import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrReferenceExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMethod;
@@ -160,5 +165,19 @@ public class CreateParameterFromUsageFix extends Intention implements SyntheticI
     @Override
     public boolean startInWriteAction() {
         return true;
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        PsiElement at = psiFile.findElementAt(editor.getCaretModel().getOffset());
+        GrMethod method = PsiTreeUtil.getParentOfType(at, GrMethod.class);
+        if (method == null || myName == null) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        GrMethod copy = (GrMethod) method.copy();
+        copy.getParameterList().add(GroovyPsiElementFactory.getInstance(project).createParameter(myName, "Object", null));
+        return new IntentionPreviewInfo.CustomDiff(GroovyFileType.GROOVY_FILE_TYPE, method.getText(), copy.getText());
     }
 }

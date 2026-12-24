@@ -15,9 +15,11 @@
  */
 package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -72,5 +74,13 @@ public class GrMoveClassToCorrectPlaceFix implements SyntheticIntentionAction {
     @Override
     public boolean startInWriteAction() {
         return true;
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        GrTypeDefinition containingClass = PsiTreeUtil.getParentOfType(myClass, GrTypeDefinition.class);
+        return IntentionPreviewInfo.movePsi(myClass, containingClass != null ? containingClass : myClass.getContainingFile());
     }
 }

@@ -22,6 +22,7 @@ import com.intellij.java.language.psi.CommonClassNames;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.SmartTypePointer;
 import com.intellij.java.language.psi.SmartTypePointerManager;
+import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.language.editor.completion.lookup.InsertHandler;
 import consulo.language.editor.completion.lookup.LookupElement;
@@ -136,7 +137,10 @@ public class ChooseTypeExpression extends Expression {
 
     @Override
     public Result calculateResult(ExpressionContext context) {
-        PsiDocumentManager.getInstance(context.getProject()).commitAllDocuments();
+        Editor editor = context.getEditor();
+        if (editor != null) {
+            PsiDocumentManager.getInstance(context.getProject()).commitDocument(editor.getDocument());
+        }
         PsiType type = myTypePointer.getType();
         if (type != null) {
             if (myForGroovy && (type.equalsToText(CommonClassNames.JAVA_LANG_OBJECT) || mySelectDef)) {

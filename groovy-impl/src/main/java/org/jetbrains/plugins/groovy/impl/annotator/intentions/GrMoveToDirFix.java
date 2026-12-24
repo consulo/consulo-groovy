@@ -17,9 +17,13 @@ package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 
 import com.intellij.java.impl.codeInsight.PackageUtil;
 import com.intellij.java.impl.refactoring.util.RefactoringMessageUtil;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.util.HtmlBuilder;
+import consulo.application.util.HtmlChunk;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.move.fileOrDirectory.MoveFilesOrDirectoriesProcessor;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
@@ -36,6 +40,8 @@ import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
+
+import java.io.File;
 
 /**
  * @author Max Medvedev
@@ -94,5 +100,17 @@ public class GrMoveToDirFix implements LocalQuickFix {
             null,
             null
         ).run();
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull ProblemDescriptor previewDescriptor) {
+        PsiFile file = previewDescriptor.getPsiElement().getContainingFile();
+        HtmlBuilder builder = new HtmlBuilder()
+            .append(file.getName())
+            .append(" ").append(HtmlChunk.htmlEntity("&rarr;")).append(" ")
+            .append(myPackageName.replace(".", File.separator));
+        return new IntentionPreviewInfo.Html(builder.wrapWith("p"));
     }
 }

@@ -30,6 +30,7 @@ import consulo.document.RangeMarker;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.language.codeStyle.PostprocessReformattingAspect;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.rename.NameSuggestionProvider;
 import consulo.language.editor.refactoring.rename.PreferrableNameSuggestionProvider;
 import consulo.language.editor.refactoring.rename.SuggestedNameInfo;
@@ -40,6 +41,7 @@ import consulo.language.editor.template.TemplateBuilderFactory;
 import consulo.language.editor.template.TemplateManager;
 import consulo.language.editor.template.event.TemplateEditingAdapter;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiNamedElement;
 import consulo.language.psi.PsiReference;
 import consulo.language.psi.scope.LocalSearchScope;
@@ -355,5 +357,12 @@ public class GrAliasImportIntention extends Intention {
             }
             return false;
         };
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }
