@@ -15,7 +15,6 @@
  */
 package org.jetbrains.plugins.groovy.impl.refactoring.changeSignature;
 
-import com.intellij.java.impl.refactoring.changeSignature.ChangeSignatureViewDescriptor;
 import com.intellij.java.language.psi.PsiMethod;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.language.editor.refactoring.changeSignature.ChangeSignatureProcessorBase;
@@ -26,7 +25,6 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
-import consulo.usage.UsageViewDescriptor;
 import consulo.util.collection.MultiMap;
 import consulo.util.lang.ref.SimpleReference;
 import jakarta.annotation.Nonnull;
@@ -49,12 +47,6 @@ public class GrChangeSignatureProcessor extends ChangeSignatureProcessorBase {
     @Override
     public GrChangeInfoImpl getChangeInfo() {
         return (GrChangeInfoImpl)super.getChangeInfo();
-    }
-
-    @Nonnull
-    @Override
-    protected UsageViewDescriptor createUsageViewDescriptor(@Nonnull UsageInfo[] usages) {
-        return new ChangeSignatureViewDescriptor(getChangeInfo().getMethod());
     }
 
     @Override
