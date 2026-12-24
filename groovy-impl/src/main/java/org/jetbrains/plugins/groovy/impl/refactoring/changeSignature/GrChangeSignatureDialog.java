@@ -28,6 +28,7 @@ import consulo.language.editor.refactoring.changeSignature.ChangeSignatureDialog
 import consulo.language.editor.refactoring.changeSignature.FormParameterRowEditor;
 import consulo.language.editor.refactoring.changeSignature.MethodNodeBase;
 import consulo.language.editor.refactoring.changeSignature.ParameterRowEditor;
+import consulo.language.editor.refactoring.changeSignature.RowEditorTable;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.ui.VisibilityPanelBase;
 import consulo.language.file.LanguageFileType;
@@ -38,18 +39,7 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.CheckBox;
 import consulo.ui.Component;
-import consulo.ui.HasFocus;
-import consulo.ui.Table;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.toolbar.AddAction;
-import consulo.ui.ex.toolbar.DownMoveAction;
-import consulo.ui.ex.toolbar.EditAction;
-import consulo.ui.ex.toolbar.RemoveAction;
-import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
-import consulo.ui.ex.toolbar.UpMoveAction;
-import consulo.ui.model.FlatDataModel;
-import consulo.ui.model.MutableFlatDataModel;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
 import org.jetbrains.plugins.groovy.GroovyFileType;
@@ -71,15 +61,12 @@ public class GrChangeSignatureDialog
 
     private static final String INDENT = "    ";
 
-    private volatile List<ExceptionItem> myExceptionItems;
-    private @Nullable Table<ExceptionItem> myExceptionsTable;
-    private @Nullable MutableFlatDataModel<ExceptionItem> myExceptionsModel;
-    private @Nullable ExceptionItem myEditedException;
-    private @Nullable ParameterRowEditor myExceptionEditor;
+    private final RowEditorTable<ExceptionItem> myExceptionsTable;
 
     public GrChangeSignatureDialog(Project project, GrMethodDescriptor method, boolean allowDelegation, PsiElement defaultValueContext) {
         super(project, method, allowDelegation, defaultValueContext);
-        myExceptionItems = createExceptionItems();
+        myExceptionsTable = new ExceptionsTable();
+        myExceptionsTable.setItems(createExceptionItems());
     }
 
     @Override
@@ -148,7 +135,7 @@ public class GrChangeSignatureDialog
     }
 
     private ThrownExceptionInfo[] getThrownExceptions() {
-        List<ExceptionItem> items = myExceptionItems;
+        List<ExceptionItem> items = myExceptionsTable.getItems();
         ThrownExceptionInfo[] result = new ThrownExceptionInfo[items.size()];
         for (int i = 0; i < items.size(); i++) {
             result[i] = items.get(i).myInfo;
@@ -167,7 +154,7 @@ public class GrChangeSignatureDialog
             typeWrapper.addImportsTo(fragment);
             items.add(new ExceptionItem(new JavaThrownExceptionInfo(i, referencedTypes[i]), fragment));
         }
-        return List.copyOf(items);
+        return items;
     }
 
     private PsiTypeCodeFragment createExceptionTypeCodeFragment(String typeText) {
@@ -178,111 +165,13 @@ public class GrChangeSignatureDialog
     @Override
     @RequiredUIAccess
     protected List<Pair<LocalizeValue, Component>> createAdditionalTabs() {
-        return List.of(Pair.create(RefactoringLocalize.changesignatureExceptionsPanelBorderTitle(), createExceptionsComponent()));
-    }
-
-    @RequiredUIAccess
-    private Component createExceptionsComponent() {
-        MutableFlatDataModel<ExceptionItem> model = FlatDataModel.of(myExceptionItems);
-        myExceptionsModel = model;
-
-        Table<ExceptionItem> table = Table.create(model);
-        table.setId("changeSignatureExceptions");
-        table.setShowHeader(false);
-        table.addColumn(RefactoringLocalize.columnNameType(), item -> item).setRenderer((presentation, renderItem) -> {
-            ExceptionItem item = renderItem.getValue();
-            if (item != null) {
-                presentation.append(LocalizeValue.of(getFragmentText(item.myFragment)));
-            }
-        });
-        table.setDetailsRenderer(this::createExceptionEditorComponent);
-        table.addSelectListener(event -> showExceptionEditor(event.getValue()));
-        myExceptionsTable = table;
-
-        return myProject.getApplication()
-            .getInstance(ToolbarDecoratorBuilderFactory.class)
-            .create(table)
-            .addOrReplaceAction(new ExceptionAddAction())
-            .addOrReplaceAction(new ExceptionRemoveAction())
-            .addOrReplaceAction(new ExceptionUpAction())
-            .addOrReplaceAction(new ExceptionDownAction())
-            .disableAction(EditAction.class)
-            .build();
-    }
-
-    @RequiredUIAccess
-    private Component createExceptionEditorComponent(ExceptionItem item) {
-        FormParameterRowEditor editor = new FormParameterRowEditor(myProject);
-        editor.addCodeFragment(RefactoringLocalize.columnNameType(), item.myFragment, JavaFileType.INSTANCE);
-        editor.addChangeListener(this::updateSignature);
-        myExceptionEditor = editor;
-        myEditedException = item;
-        return editor.getComponent();
-    }
-
-    @RequiredUIAccess
-    private void showExceptionEditor(@Nullable ExceptionItem item) {
-        Table<ExceptionItem> table = myExceptionsTable;
-        if (table == null || myEditedException == item) {
-            return;
-        }
-
-        closeExceptionEditor();
-        if (item != null) {
-            myEditedException = item;
-            table.setDetailsVisible(item, true);
-        }
-    }
-
-    @RequiredUIAccess
-    private void closeExceptionEditor() {
-        ExceptionItem item = myEditedException;
-        myEditedException = null;
-        myExceptionEditor = null;
-
-        Table<ExceptionItem> table = myExceptionsTable;
-        MutableFlatDataModel<ExceptionItem> model = myExceptionsModel;
-        if (item != null && table != null) {
-            table.setDetailsVisible(item, false);
-            if (model != null && model.indexOf(item) >= 0) {
-                model.update(item);
-            }
-        }
-    }
-
-    @RequiredUIAccess
-    private void selectException(ExceptionItem item) {
-        Table<ExceptionItem> table = myExceptionsTable;
-        if (table == null) {
-            return;
-        }
-        table.select(item);
-        showExceptionEditor(item);
-    }
-
-    @RequiredUIAccess
-    private void moveException(ExceptionItem item, int delta) {
-        MutableFlatDataModel<ExceptionItem> model = myExceptionsModel;
-        List<ExceptionItem> items = new ArrayList<>(myExceptionItems);
-        int index = items.indexOf(item);
-        int newIndex = index + delta;
-        if (model == null || index < 0 || newIndex < 0 || newIndex >= items.size()) {
-            return;
-        }
-
-        closeExceptionEditor();
-        items.remove(index);
-        items.add(newIndex, item);
-        myExceptionItems = List.copyOf(items);
-        model.replaceAll(items);
-        selectException(item);
-        updateSignature();
+        return List.of(Pair.create(RefactoringLocalize.changesignatureExceptionsPanelBorderTitle(), myExceptionsTable.createComponent()));
     }
 
     @Override
     @RequiredUIAccess
     protected void doAction() {
-        closeExceptionEditor();
+        myExceptionsTable.closeRowEditor();
         super.doAction();
     }
 
@@ -367,7 +256,7 @@ public class GrChangeSignatureDialog
             item.parameter.setDefaultValue(defaultValue);
         }
 
-        for (ExceptionItem exceptionItem : myExceptionItems) {
+        for (ExceptionItem exceptionItem : myExceptionsTable.getItems()) {
             PsiTypeCodeFragment typeCodeFragment = exceptionItem.myFragment;
             try {
                 PsiType type = typeCodeFragment.getType();
@@ -440,7 +329,7 @@ public class GrChangeSignatureDialog
         }
         builder.append(')');
 
-        List<ExceptionItem> exceptions = myExceptionItems;
+        List<ExceptionItem> exceptions = myExceptionsTable.getItems();
         if (!exceptions.isEmpty()) {
             builder.append("\nthrows\n");
             List<String> exceptionNames = new ArrayList<>(exceptions.size());
@@ -468,69 +357,35 @@ public class GrChangeSignatureDialog
         }
     }
 
-    private final class ExceptionAddAction extends AddAction<ExceptionItem> {
+    private final class ExceptionsTable extends RowEditorTable<ExceptionItem> {
+        private ExceptionsTable() {
+            super(GrChangeSignatureDialog.this.myProject, "changeSignatureExceptions");
+        }
+
         @Override
         @RequiredUIAccess
-        protected void doAdd(AnActionEvent e) {
-            MutableFlatDataModel<ExceptionItem> model = myExceptionsModel;
-            if (model == null) {
-                return;
-            }
+        protected ExceptionItem createItem() {
+            return new ExceptionItem(new JavaThrownExceptionInfo(), createExceptionTypeCodeFragment(""));
+        }
 
-            closeExceptionEditor();
-            ExceptionItem item = new ExceptionItem(new JavaThrownExceptionInfo(), createExceptionTypeCodeFragment(""));
-            List<ExceptionItem> items = new ArrayList<>(myExceptionItems);
-            items.add(item);
-            myExceptionItems = List.copyOf(items);
-            model.add(item);
-            selectException(item);
+        @Override
+        @RequiredUIAccess
+        protected ParameterRowEditor createRowEditor(ExceptionItem item) {
+            FormParameterRowEditor editor = new FormParameterRowEditor(GrChangeSignatureDialog.this.myProject);
+            editor.addCodeFragment(RefactoringLocalize.columnNameType(), item.myFragment, JavaFileType.INSTANCE);
+            return editor;
+        }
 
-            ParameterRowEditor editor = myExceptionEditor;
-            if (editor != null && myEditedException == item) {
-                HasFocus component = editor.getPreferredFocusedComponent();
-                if (component != null) {
-                    component.focus();
-                }
-            }
+        @Override
+        @RequiredUIAccess
+        protected LocalizeValue getRowPresentation(ExceptionItem item) {
+            return LocalizeValue.of(getFragmentText(item.myFragment));
+        }
+
+        @Override
+        @RequiredUIAccess
+        protected void changed() {
             updateSignature();
-        }
-    }
-
-    private final class ExceptionRemoveAction extends RemoveAction<ExceptionItem> {
-        @Override
-        @RequiredUIAccess
-        protected void doRemove(ExceptionItem value, AnActionEvent e) {
-            MutableFlatDataModel<ExceptionItem> model = myExceptionsModel;
-            List<ExceptionItem> items = new ArrayList<>(myExceptionItems);
-            int index = items.indexOf(value);
-            if (model == null || index < 0) {
-                return;
-            }
-
-            closeExceptionEditor();
-            items.remove(index);
-            myExceptionItems = List.copyOf(items);
-            model.remove(value);
-            if (!items.isEmpty()) {
-                selectException(items.get(Math.min(index, items.size() - 1)));
-            }
-            updateSignature();
-        }
-    }
-
-    private final class ExceptionUpAction extends UpMoveAction<ExceptionItem> {
-        @Override
-        @RequiredUIAccess
-        protected void doUp(ExceptionItem value, AnActionEvent e) {
-            moveException(value, -1);
-        }
-    }
-
-    private final class ExceptionDownAction extends DownMoveAction<ExceptionItem> {
-        @Override
-        @RequiredUIAccess
-        protected void doDown(ExceptionItem value, AnActionEvent e) {
-            moveException(value, 1);
         }
     }
 }
