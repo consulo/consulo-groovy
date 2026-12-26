@@ -27,10 +27,12 @@ import consulo.language.copyright.UpdateCopyrightsProvider;
 import consulo.language.copyright.UpdatePsiFileCopyright;
 import consulo.language.copyright.config.CopyrightFileConfig;
 import consulo.language.copyright.config.CopyrightProfile;
+import consulo.language.copyright.localize.LanguageCopyrightLocalize;
 import consulo.language.copyright.ui.TemplateCommentPanel;
 import consulo.language.psi.PsiComment;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jetbrains.plugins.groovy.GroovyFileType;
@@ -39,7 +41,6 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrStatement;
 import org.jetbrains.plugins.groovy.lang.psi.impl.synthetic.GroovyScriptClass;
 
 import jakarta.annotation.Nonnull;
-import javax.swing.*;
 import java.util.List;
 
 @ExtensionImpl
@@ -99,12 +100,12 @@ public class UpdateGroovyCopyrightsProvider extends UpdateCopyrightsProvider<Cop
                                                  @Nonnull FileType fileType) {
     return new TemplateCommentPanel(fileType, parentPane, project) {
       @Override
-      public void addAdditionalComponents(@Nonnull JPanel additionalPanel) {
-        addLocationInFile(new String[]{
-          "Before Package",
-          "Before Imports",
-          "Before Class"
-        });
+      protected List<LocalizeValue> getLocationsInFile() {
+        return List.of(
+          LanguageCopyrightLocalize.radioLocationInFileBeforePackage(),
+          LanguageCopyrightLocalize.radioLocationInFileBeforeImports(),
+          LanguageCopyrightLocalize.radioLocationInFileBeforeClass()
+        );
       }
     };
   }
