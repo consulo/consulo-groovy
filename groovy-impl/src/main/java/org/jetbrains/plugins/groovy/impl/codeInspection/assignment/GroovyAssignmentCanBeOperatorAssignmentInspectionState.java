@@ -1,5 +1,6 @@
 package org.jetbrains.plugins.groovy.impl.codeInspection.assignment;
 
+import com.dslplatform.json.CompiledJson;
 import consulo.configurable.ConfigurableBuilder;
 import consulo.configurable.ConfigurableBuilderState;
 import consulo.configurable.UnnamedConfigurable;
@@ -13,6 +14,7 @@ import jakarta.annotation.Nullable;
  * @author VISTALL
  * @since 27/03/2023
  */
+@CompiledJson
 public class GroovyAssignmentCanBeOperatorAssignmentInspectionState implements InspectionToolState<GroovyAssignmentCanBeOperatorAssignmentInspectionState> {
 
   public boolean ignoreLazyOperators = true;

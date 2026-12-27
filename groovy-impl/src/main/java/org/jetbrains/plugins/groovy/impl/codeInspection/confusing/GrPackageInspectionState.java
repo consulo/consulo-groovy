@@ -1,5 +1,6 @@
 package org.jetbrains.plugins.groovy.impl.codeInspection.confusing;
 
+import com.dslplatform.json.CompiledJson;
 import consulo.configurable.ConfigurableBuilder;
 import consulo.configurable.ConfigurableBuilderState;
 import consulo.configurable.UnnamedConfigurable;
@@ -12,6 +13,7 @@ import jakarta.annotation.Nullable;
  * @author VISTALL
  * @since 27/03/2023
  */
+@CompiledJson
 public class GrPackageInspectionState implements InspectionToolState<GrPackageInspectionState>
 {
 	public boolean myCheckScripts = true;

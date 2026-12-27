@@ -1,5 +1,6 @@
 package org.jetbrains.plugins.groovy.impl.codeInspection.unassignedVariable;
 
+import com.dslplatform.json.CompiledJson;
 import consulo.configurable.ConfigurableBuilder;
 import consulo.configurable.ConfigurableBuilderState;
 import consulo.configurable.UnnamedConfigurable;
@@ -13,6 +14,7 @@ import jakarta.annotation.Nullable;
  * @author VISTALL
  * @since 27/03/2023
  */
+@CompiledJson
 public class UnassignedVariableAccessInspectionState implements InspectionToolState<UnassignedVariableAccessInspectionState>
 {
 	public boolean myIgnoreBooleanExpressions = true;
