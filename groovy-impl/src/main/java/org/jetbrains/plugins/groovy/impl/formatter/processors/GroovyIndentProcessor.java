@@ -22,6 +22,7 @@ import consulo.language.ast.IElementType;
 import consulo.language.ast.TokenSet;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.psi.PsiElement;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.formatter.blocks.ClosureBodyBlock;
 import org.jetbrains.plugins.groovy.impl.formatter.blocks.GrLabelBlock;
 import org.jetbrains.plugins.groovy.impl.formatter.blocks.GroovyBlock;
@@ -199,14 +200,14 @@ public class GroovyIndentProcessor extends GroovyElementVisitor
 			{
 				myResult = Indent.getAbsoluteLabelIndent();
 			}
-			else if(!myBlock.getContext().getGroovySettings().INDENT_LABEL_BLOCKS)
+			else if(!myBlock.getContext().getGroovySettings().get(GroovyCodeStyle.INDENT_LABEL_BLOCKS))
 			{
 				myResult = Indent.getLabelIndent();
 			}
 		}
 		else
 		{
-			if(myBlock.getContext().getGroovySettings().INDENT_LABEL_BLOCKS)
+			if(myBlock.getContext().getGroovySettings().get(GroovyCodeStyle.INDENT_LABEL_BLOCKS))
 			{
 				myResult = Indent.getLabelIndent();
 			}

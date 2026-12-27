@@ -21,8 +21,8 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.language.Language;
-import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
+import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.editor.action.SmartEnterProcessorWithFixers;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -192,7 +192,7 @@ public class GroovySmartEnterProcessor extends SmartEnterProcessorWithFixers {
     if (CharArrayUtil.regionMatches(chars, caretOffset - "{}".length(), "{}") ||
         CharArrayUtil.regionMatches(chars, caretOffset - "{\n}".length(), "{\n}")) {
       commit(editor);
-      CodeStyleSettings settings = CodeStyleSettingsManager.getSettings(file.getProject());
+      CommonCodeStyleSettings settings = CodeStyle.getSettings(file).getCommonSettings(GroovyLanguage.INSTANCE);
       boolean old = settings.KEEP_SIMPLE_BLOCKS_IN_ONE_LINE;
       settings.KEEP_SIMPLE_BLOCKS_IN_ONE_LINE = false;
       PsiElement elt = PsiTreeUtil.getParentOfType(file.findElementAt(caretOffset - 1), GrCodeBlock.class, GrTypeDefinitionBody.class);

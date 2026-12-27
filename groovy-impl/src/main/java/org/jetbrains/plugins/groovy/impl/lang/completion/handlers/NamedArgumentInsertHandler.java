@@ -15,6 +15,7 @@
  */
 package org.jetbrains.plugins.groovy.impl.lang.completion.handlers;
 
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.editor.completion.lookup.InsertHandler;
 import consulo.language.editor.completion.lookup.InsertionContext;
 import consulo.language.editor.completion.lookup.Lookup;
@@ -24,10 +25,9 @@ import consulo.codeEditor.ScrollType;
 import consulo.language.psi.PsiElement;
 import consulo.util.lang.StringUtil;
 import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.GrListOrMap;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.arguments.GrArgumentList;
 
@@ -55,11 +55,10 @@ public class NamedArgumentInsertHandler implements InsertHandler<LookupElement> 
     Editor editor = context.getEditor();
 
     if (argumentList != null) {
-      CodeStyleSettings settings = CodeStyleSettingsManager.getInstance(context.getProject()).getCurrentSettings();
-      GroovyCodeStyleSettings codeStyleSettings = settings.getCustomSettings(GroovyCodeStyleSettings.class);
+      CodeStyleSettings settings = CodeStyle.getSettings(context.getFile());
       CommonCodeStyleSettings commonCodeStyleSettings = settings.getCommonSettings(GroovyLanguage.INSTANCE);
 
-      boolean insertSpace = codeStyleSettings.SPACE_IN_NAMED_ARGUMENT;
+      boolean insertSpace = GroovyCodeStyle.of(settings).get(GroovyCodeStyle.SPACE_IN_NAMED_ARGUMENT);
 
       if (context.getCompletionChar() == ':' || (insertSpace && context.getCompletionChar() == ' ')) {
         context.setAddCompletionChar(false);

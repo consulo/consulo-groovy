@@ -15,6 +15,7 @@
  */
 package org.jetbrains.plugins.groovy.impl.refactoring.introduce.parameter;
 
+import com.intellij.java.impl.psi.codeStyle.JavaCodeStyle;
 import com.intellij.java.impl.refactoring.JavaRefactoringSettings;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiField;
@@ -23,7 +24,7 @@ import consulo.application.WriteAction;
 import consulo.configurable.ConfigurationException;
 import consulo.disposer.Disposable;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.ui.NameSuggestionsBox;
 import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
@@ -354,7 +355,7 @@ public class GrIntroduceParameterDialog extends RefactoringDialogDescriptor {
 
     private boolean hasFinalModifier() {
         Boolean createFinals = JavaRefactoringSettings.getInstance().INTRODUCE_PARAMETER_CREATE_FINALS;
-        return createFinals == null ? CodeStyleSettingsManager.getSettings(myProject).GENERATE_FINAL_PARAMETERS : createFinals;
+        return createFinals == null ? JavaCodeStyle.of(CodeStyle.getSettings(myProject)).get(JavaCodeStyle.GENERATE_FINAL_PARAMETERS) : createFinals;
     }
 
     private static boolean isSelected(@Nullable CheckBox checkBox) {

@@ -35,7 +35,7 @@ import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.language.ast.IElementType;
 import consulo.language.ast.TokenSet;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.editor.CodeInsightUtilCore;
 import consulo.language.editor.completion.CompletionParameters;
 import consulo.language.editor.completion.lookup.LookupElement;
@@ -53,6 +53,7 @@ import consulo.util.lang.CharArrayUtil;
 import consulo.util.lang.StringUtil;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.lexer.TokenSets;
 import org.jetbrains.plugins.groovy.lang.psi.GrControlFlowOwner;
@@ -403,7 +404,7 @@ public class GroovyCompletionUtil {
   }
 
   private static boolean showSpaceAfterComma(PsiClass element) {
-    return CodeStyleSettingsManager.getSettings(element.getProject()).SPACE_AFTER_COMMA;
+    return CodeStyle.getSettings(element.getProject()).getCommonSettings(GroovyLanguage.INSTANCE).SPACE_AFTER_COMMA;
   }
 
   @RequiredReadAction

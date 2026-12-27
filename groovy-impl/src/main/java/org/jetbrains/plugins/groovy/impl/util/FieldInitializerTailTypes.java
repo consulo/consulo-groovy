@@ -2,9 +2,10 @@ package org.jetbrains.plugins.groovy.impl.util;
 
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
-import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
+import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.editor.completion.lookup.TailType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 
 /**
  * @author Sergey Evdokimov
@@ -26,7 +27,8 @@ public class FieldInitializerTailTypes extends TailType {
 
   @Override
   public int processTail(Editor editor, int tailOffset) {
-    CodeStyleSettings styleSettings = CodeStyleSettingsManager.getSettings(editor.getProject());
+    CommonCodeStyleSettings styleSettings = CodeStyle.getSettings(editor.getProject(), editor.getDocument())
+      .getCommonSettings(GroovyLanguage.INSTANCE);
     Document document = editor.getDocument();
     CharSequence chars = document.getCharsSequence();
     int textLength = chars.length();

@@ -41,7 +41,7 @@ import consulo.virtualFileSystem.VirtualFile;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyFileType;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.editor.HandlerUtils;
 import org.jetbrains.plugins.groovy.impl.formatter.GeeseUtil;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyLexer;
@@ -260,9 +260,7 @@ public class GroovyEnterHandler extends EnterHandlerDelegateAdapter {
             return false;
         }
 
-        GroovyCodeStyleSettings codeStyleSettings =
-            CodeStyleSettingsManager.getSettings(project).getCustomSettings(GroovyCodeStyleSettings.class);
-        if (!codeStyleSettings.USE_FLYING_GEESE_BRACES) {
+        if (!GroovyCodeStyle.of(file).get(GroovyCodeStyle.USE_FLYING_GEESE_BRACES)) {
             return false;
         }
 

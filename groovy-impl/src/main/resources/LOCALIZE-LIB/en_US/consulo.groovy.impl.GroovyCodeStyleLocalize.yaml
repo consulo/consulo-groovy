@@ -1,0 +1,24 @@
+option.align.multiline.list.or.map:
+    text: Align when multiple
+option.align.named.args.in.map:
+    text: Align multiline named arguments
+option.import.annotation.wrap:
+    text: Import annotations
+option.indent.label.blocks:
+    text: Indent statements after label
+option.space.around.regex.operators:
+    text: Regexp expression (==~, =~)
+option.space.before.closure.lbrace:
+    text: Closure left brace in method calls
+option.space.in.named.argument:
+    text: "In named argument after ':'"
+option.space.within.gstring.injection.braces:
+    text: GString injection braces
+option.space.within.list.or.map:
+    text: List and map literals
+option.space.within.tuple.expression:
+    text: Tuple assignment expression
+option.use.flying.geese.braces:
+    text: Use flying geese braces
+section.list.or.map:
+    text: List and map literals

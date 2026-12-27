@@ -33,6 +33,7 @@ import consulo.util.lang.StringUtil;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.formatter.AlignmentProvider;
 import org.jetbrains.plugins.groovy.impl.formatter.FormattingContext;
 import org.jetbrains.plugins.groovy.impl.formatter.processors.GroovyIndentProcessor;
@@ -178,7 +179,7 @@ public class GroovyBlockGenerator {
 
         if (blockPsi instanceof GrListOrMap listOrMap
             && listOrMap.isMap()
-            && myContext.getGroovySettings().ALIGN_NAMED_ARGS_IN_MAP) {
+            && myContext.getGroovySettings().get(GroovyCodeStyle.ALIGN_NAMED_ARGS_IN_MAP)) {
             AlignmentProvider.Aligner labels = myAlignmentProvider.createAligner(false);
             AlignmentProvider.Aligner exprs = myAlignmentProvider.createAligner(true);
             GrNamedArgument[] namedArgs = listOrMap.getNamedArguments();
@@ -264,7 +265,7 @@ public class GroovyBlockGenerator {
         }
 
         if (blockPsi instanceof GrCodeBlock || blockPsi instanceof GroovyFile || classLevel) {
-            return generateSubBlockForCodeBlocks(classLevel, visibleChildren(myNode), myContext.getGroovySettings().INDENT_LABEL_BLOCKS);
+            return generateSubBlockForCodeBlocks(classLevel, visibleChildren(myNode), myContext.getGroovySettings().get(GroovyCodeStyle.INDENT_LABEL_BLOCKS));
         }
 
         if (blockPsi instanceof GrMethod method) {
@@ -597,7 +598,7 @@ public class GroovyBlockGenerator {
         return blockPsi instanceof GrParameterList && myContext.getSettings().ALIGN_MULTILINE_PARAMETERS
             || blockPsi instanceof GrExtendsClause && myContext.getSettings().ALIGN_MULTILINE_EXTENDS_LIST
             || blockPsi instanceof GrThrowsClause && myContext.getSettings().ALIGN_MULTILINE_THROWS_LIST
-            || blockPsi instanceof GrListOrMap && myContext.getGroovySettings().ALIGN_MULTILINE_LIST_OR_MAP;
+            || blockPsi instanceof GrListOrMap && myContext.getGroovySettings().get(GroovyCodeStyle.ALIGN_MULTILINE_LIST_OR_MAP);
     }
 
     private static boolean isListLikeClause(PsiElement blockPsi) {

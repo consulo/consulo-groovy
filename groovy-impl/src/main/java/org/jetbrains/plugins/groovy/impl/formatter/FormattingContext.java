@@ -15,24 +15,24 @@
  */
 package org.jetbrains.plugins.groovy.impl.formatter;
 
+import consulo.language.codeStyle.property.CodeStyleValues;
 import jakarta.annotation.Nonnull;
 
 import consulo.language.codeStyle.CommonCodeStyleSettings;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
 
 /**
  * @author Max Medvedev
  */
 public class FormattingContext {
   private final CommonCodeStyleSettings mySettings;
-  private final GroovyCodeStyleSettings myGroovySettings;
+  private final CodeStyleValues myGroovySettings;
   private final AlignmentProvider myAlignmentProvider;
 
   private final boolean myInsidePlainGString;
 
   public FormattingContext(@Nonnull CommonCodeStyleSettings settings,
                            @Nonnull AlignmentProvider provider,
-                           @Nonnull GroovyCodeStyleSettings groovySettings, boolean insidePlainGString) {
+                           @Nonnull CodeStyleValues groovySettings, boolean insidePlainGString) {
     mySettings = settings;
     myAlignmentProvider = provider;
     myGroovySettings = groovySettings;
@@ -47,7 +47,7 @@ public class FormattingContext {
     return myAlignmentProvider;
   }
 
-  public GroovyCodeStyleSettings getGroovySettings() {
+  public CodeStyleValues getGroovySettings() {
     return myGroovySettings;
   }
 

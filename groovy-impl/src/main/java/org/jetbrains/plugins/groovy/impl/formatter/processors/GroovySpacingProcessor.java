@@ -16,6 +16,7 @@
 
 package org.jetbrains.plugins.groovy.impl.formatter.processors;
 
+import consulo.language.codeStyle.property.CodeStyleValues;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -23,7 +24,7 @@ import consulo.document.util.TextRange;
 import consulo.language.impl.ast.CompositeElement;
 import consulo.language.psi.PsiElement;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.formatter.FormattingContext;
 import org.jetbrains.plugins.groovy.impl.formatter.GeeseUtil;
 import org.jetbrains.plugins.groovy.impl.formatter.blocks.GroovyBlock;
@@ -85,7 +86,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 {
 	private PsiElement myParent;
 
-	private final GroovyCodeStyleSettings myGroovySettings;
+	private final CodeStyleValues myGroovySettings;
 	private final CommonCodeStyleSettings mySettings;
 
 	private Spacing myResult;
@@ -224,7 +225,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 	{
 		if(myType1 == GroovyTokenTypes.mCOLON)
 		{
-			if(myGroovySettings.INDENT_LABEL_BLOCKS && !(myType2 == GroovyElementTypes.LITERAL))
+			if(myGroovySettings.get(GroovyCodeStyle.INDENT_LABEL_BLOCKS) && !(myType2 == GroovyElementTypes.LITERAL))
 			{
 				createLF(true);
 			}
@@ -327,7 +328,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 		}
 		else if(myType2 == GroovyElementTypes.CLOSABLE_BLOCK)
 		{
-			createSpaceInCode(myGroovySettings.SPACE_BEFORE_CLOSURE_LBRACE);
+			createSpaceInCode(myGroovySettings.get(GroovyCodeStyle.SPACE_BEFORE_CLOSURE_LBRACE));
 		}
 	}
 
@@ -396,7 +397,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 	{
 		if(myType1 == GroovyTokenTypes.mLPAREN || myType2 == GroovyTokenTypes.mRPAREN)
 		{
-			createSpaceInCode(myGroovySettings.SPACE_WITHIN_TUPLE_EXPRESSION);
+			createSpaceInCode(myGroovySettings.get(GroovyCodeStyle.SPACE_WITHIN_TUPLE_EXPRESSION));
 		}
 	}
 
@@ -524,7 +525,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 	public void visitClosure(GrClosableBlock closure)
 	{
 		ASTNode rBraceAtTheEnd = GeeseUtil.getClosureRBraceAtTheEnd(myChild1);
-		if(myGroovySettings.USE_FLYING_GEESE_BRACES && myType2 == GroovyTokenTypes.mRCURLY && rBraceAtTheEnd != null)
+		if(myGroovySettings.get(GroovyCodeStyle.USE_FLYING_GEESE_BRACES) && myType2 == GroovyTokenTypes.mRCURLY && rBraceAtTheEnd != null)
 		{
 			String text = rBraceAtTheEnd.getTreeParent().getText();
 			if(text.indexOf('\n') < 0)
@@ -547,8 +548,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 		else if(myType1 == GroovyTokenTypes.mLCURLY && myType2 != GroovyElementTypes.PARAMETERS_LIST && myType2 !=
 				GroovyTokenTypes.mCLOSABLE_BLOCK_OP || myType2 == GroovyTokenTypes.mRCURLY)
 		{ //spaces between statements
-			boolean spacesWithinBraces = closure.getParent() instanceof GrStringInjection ? myGroovySettings
-					.SPACE_WITHIN_GSTRING_INJECTION_BRACES : mySettings.SPACE_WITHIN_BRACES;
+			boolean spacesWithinBraces = closure.getParent() instanceof GrStringInjection ? myGroovySettings.get(GroovyCodeStyle.SPACE_WITHIN_GSTRING_INJECTION_BRACES) : mySettings.SPACE_WITHIN_BRACES;
 			createDependentLFSpacing(true, spacesWithinBraces, closure.getTextRange());
 		}
 		else if(myType1 == GroovyTokenTypes.mCLOSABLE_BLOCK_OP)
@@ -559,8 +559,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 		else if(myType1 == GroovyTokenTypes.mLCURLY && (myType2 == GroovyElementTypes.PARAMETERS_LIST || myType2 ==
 				GroovyTokenTypes.mCLOSABLE_BLOCK_OP))
 		{
-			boolean spacesWithinBraces = closure.getParent() instanceof GrStringInjection ? myGroovySettings
-					.SPACE_WITHIN_GSTRING_INJECTION_BRACES : mySettings.SPACE_WITHIN_BRACES;
+			boolean spacesWithinBraces = closure.getParent() instanceof GrStringInjection ? myGroovySettings.get(GroovyCodeStyle.SPACE_WITHIN_GSTRING_INJECTION_BRACES) : mySettings.SPACE_WITHIN_BRACES;
 			createSpaceInCode(spacesWithinBraces);
 		}
 
@@ -1003,7 +1002,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 				.ADDITIVE_OPERATORS) ? mySettings.SPACE_AROUND_ADDITIVE_OPERATORS : isLeftOrRight(SpacingTokens
 				.MULTIPLICATIVE_OPERATORS) ? mySettings.SPACE_AROUND_MULTIPLICATIVE_OPERATORS : isLeftOrRight
 				(SpacingTokens.SHIFT_OPERATORS) ? mySettings.SPACE_AROUND_SHIFT_OPERATORS : isLeftOrRight
-				(SpacingTokens.REGEX_OPERATORS) ? myGroovySettings.SPACE_AROUND_REGEX_OPERATORS : isLeftOrRight
+				(SpacingTokens.REGEX_OPERATORS) ? myGroovySettings.get(GroovyCodeStyle.SPACE_AROUND_REGEX_OPERATORS) : isLeftOrRight
 				(GroovyTokenTypes.kIN);
 		if(TokenSets.BINARY_OP_SET.contains(myType2))
 		{
@@ -1120,7 +1119,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 	{
 		if(myType1 == GroovyTokenTypes.mCOLON)
 		{
-			createSpaceInCode(myGroovySettings.SPACE_IN_NAMED_ARGUMENT);
+			createSpaceInCode(myGroovySettings.get(GroovyCodeStyle.SPACE_IN_NAMED_ARGUMENT));
 		}
 	}
 
@@ -1129,7 +1128,7 @@ public class GroovySpacingProcessor extends GroovyElementVisitor
 	{
 		if(myType1 == GroovyTokenTypes.mLBRACK || myType2 == GroovyTokenTypes.mRBRACK)
 		{
-			createSpaceInCode(myGroovySettings.SPACE_WITHIN_LIST_OR_MAP);
+			createSpaceInCode(myGroovySettings.get(GroovyCodeStyle.SPACE_WITHIN_LIST_OR_MAP));
 		}
 	}
 

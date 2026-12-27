@@ -24,7 +24,6 @@ import com.intellij.java.language.psi.PsiSubstitutor;
 import consulo.codeEditor.CaretModel;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.editor.AutoPopupController;
 import consulo.language.editor.completion.CompletionStyleUtil;
@@ -36,7 +35,7 @@ import consulo.language.psi.PsiPackage;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.util.lang.CharArrayUtil;
 import org.jetbrains.annotations.NonNls;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.psi.api.GroovyResolveResult;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotationNameValuePair;
@@ -184,8 +183,7 @@ public class GroovyInsertHandler implements InsertHandler<LookupElement> {
   }
 
   private static boolean isSpaceBeforeClosure(PsiFile file) {
-    return CodeStyleSettingsManager.getSettings(file.getProject())
-                                   .getCustomSettings(GroovyCodeStyleSettings.class).SPACE_BEFORE_CLOSURE_LBRACE;
+    return GroovyCodeStyle.of(file).get(GroovyCodeStyle.SPACE_BEFORE_CLOSURE_LBRACE);
   }
 
   private static boolean isAnnotationNameValuePair(Object obj, PsiElement parent) {

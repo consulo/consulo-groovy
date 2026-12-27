@@ -26,8 +26,8 @@ import com.intellij.java.language.psi.util.TypeConversionUtil;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.ScrollType;
 import consulo.ide.impl.idea.openapi.editor.EditorModificationUtil;
-import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
+import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.editor.completion.lookup.InsertHandler;
 import consulo.language.editor.completion.lookup.InsertionContext;
 import consulo.language.editor.completion.lookup.Lookup;
@@ -39,6 +39,7 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.lang.CharArrayUtil;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.lang.groovydoc.psi.api.GrDocMemberReference;
 
 /**
@@ -66,7 +67,7 @@ public class GroovyMethodSignatureInsertHandler implements InsertHandler<LookupE
     int signatureOffset = afterSharp;
 
     PsiElement element = context.getFile().findElementAt(signatureOffset - 1);
-    CodeStyleSettings styleSettings = CodeStyleSettingsManager.getSettings(element.getProject());
+    CommonCodeStyleSettings styleSettings = CodeStyle.getLanguageSettings(context.getFile(), GroovyLanguage.INSTANCE);
     PsiDocTag tag = PsiTreeUtil.getParentOfType(element, PsiDocTag.class);
     if (context.getCompletionChar() == Lookup.REPLACE_SELECT_CHAR) {
       PsiDocTagValue value = tag.getValueElement();

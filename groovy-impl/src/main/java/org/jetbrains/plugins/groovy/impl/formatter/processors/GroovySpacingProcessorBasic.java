@@ -16,6 +16,7 @@
 
 package org.jetbrains.plugins.groovy.impl.formatter.processors;
 
+import consulo.language.codeStyle.property.CodeStyleValues;
 import jakarta.annotation.Nonnull;
 
 import consulo.language.ast.ASTNode;
@@ -23,7 +24,7 @@ import consulo.language.ast.IElementType;
 import consulo.language.codeStyle.Spacing;
 import consulo.language.psi.PsiElement;
 import consulo.util.lang.StringUtil;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.formatter.FormattingContext;
 import org.jetbrains.plugins.groovy.impl.formatter.blocks.ClosureBodyBlock;
 import org.jetbrains.plugins.groovy.impl.formatter.blocks.GrLabelBlock;
@@ -73,7 +74,7 @@ public abstract class GroovySpacingProcessorBasic
 		IElementType rightType = rightNode.getElementType();
 
 		CommonCodeStyleSettings settings = context.getSettings();
-		GroovyCodeStyleSettings groovySettings = context.getGroovySettings();
+		CodeStyleValues groovySettings = context.getGroovySettings();
 
 		if(!(mirrorsAst(child1) && mirrorsAst(child2)))
 		{
@@ -228,12 +229,11 @@ public abstract class GroovySpacingProcessorBasic
 
 	@Nonnull
 	static Spacing createDependentSpacingForClosure(@Nonnull CommonCodeStyleSettings settings,
-			@Nonnull GroovyCodeStyleSettings groovySettings,
+			@Nonnull CodeStyleValues groovySettings,
 			@Nonnull GrClosableBlock closure,
 			boolean forArrow)
 	{
-		boolean spaceWithinBraces = closure.getParent() instanceof GrStringInjection ? groovySettings
-				.SPACE_WITHIN_GSTRING_INJECTION_BRACES : settings.SPACE_WITHIN_BRACES;
+		boolean spaceWithinBraces = closure.getParent() instanceof GrStringInjection ? groovySettings.get(GroovyCodeStyle.SPACE_WITHIN_GSTRING_INJECTION_BRACES) : settings.SPACE_WITHIN_BRACES;
 		GrStatement[] statements = closure.getStatements();
 		if(statements.length > 0)
 		{

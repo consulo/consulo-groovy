@@ -29,9 +29,9 @@ import consulo.document.Document;
 import consulo.externalService.statistic.FeatureUsageTracker;
 import consulo.language.Language;
 import consulo.language.ast.IElementType;
-import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.editor.completion.*;
+import consulo.language.codeStyle.CodeStyle;
+import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.editor.completion.lookup.InsertHandler;
 import consulo.language.editor.completion.lookup.InsertionContext;
 import consulo.language.editor.completion.lookup.LookupElement;
@@ -198,7 +198,7 @@ public class GroovySmartCompletionContributor extends CompletionContributor {
                                       context.getOffsetMap().getOffset(CompletionInitializationContext.IDENTIFIER_END_OFFSET));
               }
 
-              CodeStyleSettings csSettings = CodeStyleSettingsManager.getSettings(context.getProject());
+              CommonCodeStyleSettings csSettings = CodeStyle.getLanguageSettings(context.getFile(), GroovyLanguage.INSTANCE);
               int oldTail = context.getTailOffset();
               context.setTailOffset(GroovyCompletionUtil.addRParenth(editor, oldTail, csSettings.SPACE_WITHIN_CAST_PARENTHESES));
 

@@ -18,9 +18,11 @@ package org.jetbrains.plugins.groovy.impl.codeStyle;
 import consulo.annotation.component.ServiceImpl;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.ProjectCodeStyleSettingsManager;
+import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.project.Project;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.lang.psi.impl.GroovyCodeStyleSettingsFacade;
 
 @Singleton
@@ -33,19 +35,18 @@ public class GroovyCodeStyleSettingsFacadeImpl extends GroovyCodeStyleSettingsFa
     myProject = project;
   }
 
-  private GroovyCodeStyleSettings getSettings() {
-    return CodeStyleSettingsManager.getInstance(myProject).getCurrentSettings().getCustomSettings
-      (GroovyCodeStyleSettings.class);
+  private CodeStyleValues getSettings() {
+    return GroovyCodeStyle.of(CodeStyleSettingsManager.getInstance(myProject).getCurrentSettings());
   }
 
   @Override
   public boolean useFqClassNames() {
-    return getSettings().USE_FQ_CLASS_NAMES;
+    return getSettings().get(GroovyCodeStyle.USE_FQ_CLASS_NAMES);
   }
 
   @Override
   public boolean useFqClassNamesInJavadoc() {
-    return getSettings().USE_FQ_CLASS_NAMES_IN_JAVADOC;
+    return getSettings().get(GroovyCodeStyle.USE_FQ_CLASS_NAMES_IN_JAVADOC);
   }
 
   @Override
@@ -85,6 +86,6 @@ public class GroovyCodeStyleSettingsFacadeImpl extends GroovyCodeStyleSettingsFa
 
   @Override
   public boolean insertInnerClassImports() {
-    return getSettings().INSERT_INNER_CLASS_IMPORTS;
+    return getSettings().get(GroovyCodeStyle.INSERT_INNER_CLASS_IMPORTS);
   }
 }

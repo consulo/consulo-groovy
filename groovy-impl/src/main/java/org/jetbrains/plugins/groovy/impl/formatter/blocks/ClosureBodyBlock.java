@@ -24,6 +24,7 @@ import jakarta.annotation.Nonnull;
 
 import consulo.language.codeStyle.Block;
 import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.formatter.FormattingContext;
 
 import java.util.List;
@@ -53,7 +54,7 @@ public class ClosureBodyBlock extends GroovyBlock {
       GroovyBlockGenerator generator = new GroovyBlockGenerator(this);
       List<ASTNode> children = GroovyBlockGenerator.getClosureBodyVisibleChildren(myNode.getTreeParent());
 
-      mySubBlocks = generator.generateSubBlockForCodeBlocks(false, children, myContext.getGroovySettings().INDENT_LABEL_BLOCKS);
+      mySubBlocks = generator.generateSubBlockForCodeBlocks(false, children, myContext.getGroovySettings().get(GroovyCodeStyle.INDENT_LABEL_BLOCKS));
 
       //at least -> exists
       assert !mySubBlocks.isEmpty();

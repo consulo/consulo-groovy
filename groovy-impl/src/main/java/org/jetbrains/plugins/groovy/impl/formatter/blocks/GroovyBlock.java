@@ -25,6 +25,7 @@ import consulo.logging.Logger;
 import consulo.logging.attachment.AttachmentFactory;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.formatter.FormattingContext;
 import org.jetbrains.plugins.groovy.impl.formatter.processors.GroovyIndentProcessor;
 import org.jetbrains.plugins.groovy.impl.formatter.processors.GroovySpacingProcessor;
@@ -221,7 +222,7 @@ public class GroovyBlock implements Block, GroovyElementTypes, ASTBlock {
       return new ChildAttributes(Indent.getNormalIndent(), null);
     }
     if (psiParent instanceof GrLabeledStatement && newChildIndex == 2) {
-      Indent indent = getContext().getGroovySettings().INDENT_LABEL_BLOCKS
+      Indent indent = getContext().getGroovySettings().get(GroovyCodeStyle.INDENT_LABEL_BLOCKS)
                             ? Indent.getLabelIndent()
                             : Indent.getNoneIndent();
       return new ChildAttributes(indent, null);

@@ -17,13 +17,14 @@ package org.jetbrains.plugins.groovy.impl.codeStyle;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.language.ast.ASTNode;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.PackageEntry;
 import consulo.language.codeStyle.PackageEntryTable;
+import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.util.lang.StringUtil;
 import jakarta.inject.Singleton;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.editor.GroovyImportOptimizer;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
@@ -63,9 +64,8 @@ public class GroovyCodeStyleManagerImpl extends GroovyCodeStyleManager {
 
   @Nullable
   private PsiElement getAnchorToInsertImportAfter(@Nonnull GroovyFile psiFile, @Nonnull GrImportStatement statement) {
-    GroovyCodeStyleSettings settings = CodeStyleSettingsManager.getInstance(psiFile.getProject())
-                                                                     .getCurrentSettings().getCustomSettings(GroovyCodeStyleSettings.class);
-    PackageEntryTable layoutTable = settings.IMPORT_LAYOUT_TABLE;
+    CodeStyleValues settings = GroovyCodeStyle.of(psiFile);
+    PackageEntryTable layoutTable = settings.get(GroovyCodeStyle.IMPORT_LAYOUT_TABLE);
     PackageEntry[] entries = layoutTable.getEntries();
 
     GrImportStatement[] importStatements = psiFile.getImportStatements();
@@ -148,9 +148,8 @@ public class GroovyCodeStyleManagerImpl extends GroovyCodeStyleManager {
   }
 
   protected void addLineFeedBefore(@Nonnull PsiElement psiFile, @Nonnull GrImportStatement result) {
-    GroovyCodeStyleSettings settings = CodeStyleSettingsManager.getInstance(psiFile.getProject())
-                                                                     .getCurrentSettings().getCustomSettings(GroovyCodeStyleSettings.class);
-    PackageEntryTable layoutTable = settings.IMPORT_LAYOUT_TABLE;
+    CodeStyleValues settings = GroovyCodeStyle.of(psiFile);
+    PackageEntryTable layoutTable = settings.get(GroovyCodeStyle.IMPORT_LAYOUT_TABLE);
     PackageEntry[] entries = layoutTable.getEntries();
 
     PsiElement prev = result.getPrevSibling();
@@ -183,9 +182,8 @@ public class GroovyCodeStyleManagerImpl extends GroovyCodeStyleManager {
   }
 
   protected void addLineFeedAfter(@Nonnull PsiElement psiFile, GrImportStatement result) {
-    GroovyCodeStyleSettings settings = CodeStyleSettingsManager.getInstance(psiFile.getProject())
-                                                                     .getCurrentSettings().getCustomSettings(GroovyCodeStyleSettings.class);
-    PackageEntryTable layoutTable = settings.IMPORT_LAYOUT_TABLE;
+    CodeStyleValues settings = GroovyCodeStyle.of(psiFile);
+    PackageEntryTable layoutTable = settings.get(GroovyCodeStyle.IMPORT_LAYOUT_TABLE);
     PackageEntry[] entries = layoutTable.getEntries();
 
     PsiElement next = result.getNextSibling();

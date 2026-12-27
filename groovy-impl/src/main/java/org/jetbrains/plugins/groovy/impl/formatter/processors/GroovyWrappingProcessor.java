@@ -20,6 +20,7 @@ import jakarta.annotation.Nullable;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.Wrap;
 import consulo.util.lang.StringUtil;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.formatter.FormattingContext;
 import org.jetbrains.plugins.groovy.impl.formatter.blocks.GroovyBlock;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
@@ -346,7 +347,7 @@ public class GroovyWrappingProcessor
 
 		if(GroovyElementTypes.IMPORT_STATEMENT == containerType)
 		{
-			return myContext.getGroovySettings().IMPORT_ANNOTATION_WRAP;
+			return myContext.getGroovySettings().get(GroovyCodeStyle.IMPORT_ANNOTATION_WRAP).getLegacyRepresentation();
 		}
 
 		return -1;

@@ -22,7 +22,7 @@ import com.intellij.java.language.psi.PsiModifier;
 import com.intellij.java.language.psi.javadoc.PsiDocComment;
 import com.intellij.java.language.psi.util.PsiUtil;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiRecursiveElementVisitor;
@@ -32,7 +32,7 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.usage.NonCodeUsageInfo;
 import consulo.usage.UsageInfo;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.lang.psi.GrReferenceElement;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
@@ -97,8 +97,7 @@ public class GroovyMoveClassToInnerHandler implements MoveClassToInnerHandler {
   @Override
   public List<PsiElement> filterImports(@Nonnull List<UsageInfo> usageInfos, @Nonnull Project project) {
     List<PsiElement> importStatements = new ArrayList<PsiElement>();
-    if (!CodeStyleSettingsManager.getSettings(project).getCustomSettings(GroovyCodeStyleSettings.class)
-      .INSERT_INNER_CLASS_IMPORTS) {
+    if (!GroovyCodeStyle.of(CodeStyle.getSettings(project)).get(GroovyCodeStyle.INSERT_INNER_CLASS_IMPORTS)) {
       filterUsagesInImportStatements(usageInfos, importStatements);
     }
     else {

@@ -23,17 +23,18 @@ import consulo.annotation.access.RequiredWriteAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.document.Document;
 import consulo.language.Language;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.editor.refactoring.ImportOptimizer;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiFileFactory;
 import consulo.project.Project;
 import consulo.util.collection.primitive.objects.ObjectIntMap;
 import consulo.util.collection.primitive.objects.ObjectMaps;
 import consulo.util.lang.StringUtil;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.lang.psi.util.GroovyImportUtil;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
@@ -48,9 +49,9 @@ import java.util.*;
  */
 @ExtensionImpl
 public class GroovyImportOptimizer implements ImportOptimizer {
-    public static Comparator<GrImportStatement> getComparator(GroovyCodeStyleSettings settings) {
+    public static Comparator<GrImportStatement> getComparator(CodeStyleValues settings) {
         return (statement1, statement2) -> {
-            if (settings.LAYOUT_STATIC_IMPORTS_SEPARATELY) {
+            if (settings.get(GroovyCodeStyle.LAYOUT_STATIC_IMPORTS_SEPARATELY)) {
                 if (statement1.isStatic() && !statement2.isStatic()) {
                     return 1;
                 }
@@ -146,6 +147,8 @@ public class GroovyImportOptimizer implements ImportOptimizer {
             GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(file.getProject());
 
             GroovyFile tempFile = factory.createGroovyFile("", false, null);
+            // the layout of the imports is the one of the file
+            tempFile.putUserData(PsiFileFactory.ORIGINAL_FILE, file);
 
             for (GrImportStatement newImport : newImports) {
                 tempFile.addImport(newImport);
@@ -181,8 +184,7 @@ public class GroovyImportOptimizer implements ImportOptimizer {
             Set<GrImportStatement> unresolvedOnDemandImports
         ) {
             Project project = myFile.getProject();
-            GroovyCodeStyleSettings settings = CodeStyleSettingsManager.getSettings(project)
-                .getCustomSettings(GroovyCodeStyleSettings.class);
+            CodeStyleValues settings = GroovyCodeStyle.of(myFile);
             GroovyPsiElementFactory factory = GroovyPsiElementFactory.getInstance(project);
 
             ObjectIntMap<String> packageCountMap = ObjectMaps.newObjectIntHashMap();
@@ -227,7 +229,7 @@ public class GroovyImportOptimizer implements ImportOptimizer {
             List<GrImportStatement> result = new ArrayList<>();
 
             packageCountMap.forEach((s, i) -> {
-                if (i >= settings.CLASS_COUNT_TO_USE_IMPORT_ON_DEMAND || settings.PACKAGES_TO_USE_IMPORT_ON_DEMAND.contains(s)) {
+                if (i >= settings.get(GroovyCodeStyle.CLASS_COUNT_TO_USE_IMPORT_ON_DEMAND) || settings.get(GroovyCodeStyle.PACKAGES_TO_USE_IMPORT_ON_DEMAND).contains(s)) {
                     GrImportStatement imp = factory.createImportStatementFromText(s, false, true, null);
                     String annos = annotations.remove(s + ".*");
                     if (annos != null) {
@@ -244,7 +246,7 @@ public class GroovyImportOptimizer implements ImportOptimizer {
             });
 
             classCountMap.forEach((s, i) -> {
-                if (i >= settings.NAMES_COUNT_TO_USE_IMPORT_ON_DEMAND) {
+                if (i >= settings.get(GroovyCodeStyle.NAMES_COUNT_TO_USE_IMPORT_ON_DEMAND)) {
                     GrImportStatement imp = factory.createImportStatementFromText(s, true, true, null);
                     String annos = annotations.remove(s + ".*");
                     if (annos != null) {
@@ -258,8 +260,7 @@ public class GroovyImportOptimizer implements ImportOptimizer {
             for (String importedClass : importedClasses) {
                 String parentName = StringUtil.getPackageName(importedClass);
                 if (!annotations.containsKey(importedClass) && !aliased.containsKey(importedClass)) {
-                    if (packageCountMap.getInt(parentName) >= settings.CLASS_COUNT_TO_USE_IMPORT_ON_DEMAND || settings
-                        .PACKAGES_TO_USE_IMPORT_ON_DEMAND.contains(parentName)) {
+                    if (packageCountMap.getInt(parentName) >= settings.get(GroovyCodeStyle.CLASS_COUNT_TO_USE_IMPORT_ON_DEMAND) || settings.get(GroovyCodeStyle.PACKAGES_TO_USE_IMPORT_ON_DEMAND).contains(parentName)) {
                         continue;
                     }
                     if (implicitlyImported.contains(importedClass)
@@ -279,7 +280,7 @@ public class GroovyImportOptimizer implements ImportOptimizer {
             for (String importedMember : staticallyImportedMembers) {
                 String className = StringUtil.getPackageName(importedMember);
                 if (!annotations.containsKey(importedMember) && !aliased.containsKey(importedMember)) {
-                    if (classCountMap.getInt(className) >= settings.NAMES_COUNT_TO_USE_IMPORT_ON_DEMAND) {
+                    if (classCountMap.getInt(className) >= settings.get(GroovyCodeStyle.NAMES_COUNT_TO_USE_IMPORT_ON_DEMAND)) {
                         continue;
                     }
                 }

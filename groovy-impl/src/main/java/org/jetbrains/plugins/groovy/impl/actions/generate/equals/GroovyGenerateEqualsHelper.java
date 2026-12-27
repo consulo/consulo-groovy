@@ -15,6 +15,7 @@
  */
 package org.jetbrains.plugins.groovy.impl.actions.generate.equals;
 
+import com.intellij.java.impl.psi.codeStyle.JavaCodeStyle;
 import com.intellij.java.language.LanguageLevel;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
@@ -27,8 +28,6 @@ import consulo.annotation.access.RequiredWriteAction;
 import consulo.groovy.impl.localize.GroovyCodeInsightLocalize;
 import consulo.ide.impl.idea.util.StringBuilderSpinAllocator;
 import consulo.language.codeStyle.CodeStyleManager;
-import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.scope.GlobalSearchScope;
@@ -223,8 +222,7 @@ public class GroovyGenerateEqualsHelper {
   private void addClassInstance(StringBuffer buffer) {
     buffer.append("\n");
     // A a = (A) object;
-    CodeStyleSettings settings = CodeStyleSettingsManager.getSettings(myProject);
-    if (settings.GENERATE_FINAL_LOCALS) {
+    if (JavaCodeStyle.of(myClass).get(JavaCodeStyle.GENERATE_FINAL_LOCALS)) {
       buffer.append("final ");
     }
 
@@ -300,7 +298,7 @@ public class GroovyGenerateEqualsHelper {
 
     GrMethod result = myFactory.createMethodFromText(buffer.toString());
     PsiParameter parameter = result.getParameterList().getParameters()[0];
-    PsiUtil.setModifierProperty(parameter, PsiModifier.FINAL, CodeStyleSettingsManager.getSettings(myProject).GENERATE_FINAL_PARAMETERS);
+    PsiUtil.setModifierProperty(parameter, PsiModifier.FINAL, JavaCodeStyle.of(myClass).get(JavaCodeStyle.GENERATE_FINAL_PARAMETERS));
 
     try {
       result = ((GrMethod) CodeStyleManager.getInstance(myProject).reformat(result));
@@ -329,8 +327,8 @@ public class GroovyGenerateEqualsHelper {
         }
         buffer.append("\n}");
       } else if (myHashCodeFields.length > 0) {
-        CodeStyleSettings settings = CodeStyleSettingsManager.getSettings(myProject);
-        String resultName = getUniqueLocalVarName(settings.LOCAL_VARIABLE_NAME_PREFIX + RESULT_VARIABLE, myHashCodeFields);
+        String prefix = JavaCodeStyle.of(myClass).get(JavaCodeStyle.LOCAL_VARIABLE_NAME_PREFIX);
+        String resultName = getUniqueLocalVarName(prefix + RESULT_VARIABLE, myHashCodeFields);
 
         buffer.append("int ");
         buffer.append(resultName);
@@ -414,8 +412,7 @@ public class GroovyGenerateEqualsHelper {
   private String addTempForOneField(PsiField field, StringBuilder buffer) {
     if (PsiType.DOUBLE.equals(field.getType())) {
       String name = getUniqueLocalVarName(TEMP_VARIABLE, myHashCodeFields);
-      CodeStyleSettings settings = CodeStyleSettingsManager.getSettings(myProject);
-      if (settings.GENERATE_FINAL_LOCALS) {
+      if (JavaCodeStyle.of(myClass).get(JavaCodeStyle.GENERATE_FINAL_LOCALS)) {
         buffer.append("final ");
       }
       buffer.append("long ").append(name);

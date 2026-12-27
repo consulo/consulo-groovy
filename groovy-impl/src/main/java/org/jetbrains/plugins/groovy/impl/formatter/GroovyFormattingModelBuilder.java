@@ -23,13 +23,14 @@ import consulo.language.ast.ASTNode;
 import consulo.language.ast.IElementType;
 import consulo.language.ast.TokenType;
 import consulo.language.codeStyle.*;
+import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.impl.ast.TreeUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiRecursiveElementVisitor;
 import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.GroovyLanguage;
-import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyleSettings;
+import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.formatter.blocks.GroovyBlock;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.lexer.TokenSets;
@@ -54,10 +55,10 @@ public class GroovyFormattingModelBuilder implements FormattingModelBuilder {
     ASTNode astNode = containingFile.getNode();
     assert astNode != null;
     CommonCodeStyleSettings groovySettings = settings.getCommonSettings(GroovyFileType.GROOVY_LANGUAGE);
-    GroovyCodeStyleSettings customSettings = settings.getCustomSettings(GroovyCodeStyleSettings.class);
+    CodeStyleValues customSettings = GroovyCodeStyle.of(settings);
 
     final AlignmentProvider alignments = new AlignmentProvider();
-    if (customSettings.USE_FLYING_GEESE_BRACES) {
+    if (customSettings.get(GroovyCodeStyle.USE_FLYING_GEESE_BRACES)) {
       element.accept(new PsiRecursiveElementVisitor() {
         @Override
         public void visitElement(PsiElement element) {
