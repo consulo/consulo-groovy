@@ -18,10 +18,12 @@ package org.jetbrains.plugins.groovy.impl.inject;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.inject.advanced.AbstractLanguageInjectionSupport;
+import consulo.language.inject.advanced.BaseInjection;
 import consulo.language.psi.PsiLanguageInjectionHost;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElement;
 import org.jetbrains.plugins.groovy.lang.psi.patterns.GroovyPatterns;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Gregory.Shrago
@@ -47,7 +49,7 @@ public class GroovyLanguageInjectionSupport extends AbstractLanguageInjectionSup
   }
 
   @Override
-  public String getHelpId() {
+  public @Nullable String getHelpId(BaseInjection injection) {
     return "reference.settings.language.injection.groovy";
   }
 }
