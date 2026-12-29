@@ -38,6 +38,7 @@ import consulo.ui.Size2D;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.util.FormBuilder;
 import consulo.util.collection.primitive.ints.IntList;
@@ -232,7 +233,11 @@ public class GrIntroduceParameterDialog extends RefactoringDialogDescriptor {
 
         DockLayout panel = DockLayout.create();
         panel.top(forceReturn);
-        panel.center(LabeledLayout.create(GroovyRefactoringLocalize.parametersBorderTitle(), table.createComponent()));
+        panel.center(LabeledLayout.create(
+            GroovyRefactoringLocalize.parametersBorderTitle(),
+            table.createComponent(),
+            LabeledLayoutStyle.NO_INDENT
+        ));
         panel.bottom(LabeledLayout.create(GroovyRefactoringLocalize.signaturePreviewBorderTitle(), signature));
         return panel;
     }

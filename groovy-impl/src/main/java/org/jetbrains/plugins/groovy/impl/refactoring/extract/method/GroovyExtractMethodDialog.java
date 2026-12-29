@@ -35,6 +35,7 @@ import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.VerticalLayout;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.HashingStrategy;
@@ -190,7 +191,11 @@ public class GroovyExtractMethodDialog extends RefactoringDialogDescriptor {
 
         DockLayout root = DockLayout.create();
         root.top(north);
-        root.center(LabeledLayout.create(GroovyRefactoringLocalize.parametersBorderTitle(), table.createComponent()));
+        root.center(LabeledLayout.create(
+            GroovyRefactoringLocalize.parametersBorderTitle(),
+            table.createComponent(),
+            LabeledLayoutStyle.NO_INDENT
+        ));
         root.bottom(south);
 
         update();
