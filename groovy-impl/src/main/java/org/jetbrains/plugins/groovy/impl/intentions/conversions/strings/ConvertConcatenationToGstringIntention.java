@@ -25,6 +25,8 @@ import consulo.application.ReadAction;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.editor.refactoring.introduce.IntroduceTargetChooser;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -37,6 +39,8 @@ import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.ref.SimpleReference;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.intentions.base.ErrorUtil;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
@@ -66,11 +70,41 @@ import java.util.List;
  */
 public class ConvertConcatenationToGstringIntention extends Intention {
     private static final String END_BRACE = "}";
+
+    @Override
+    public String getId() {
+        return "groovy.ConvertConcatenationToGstringIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupConversions()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionConvertConcatenationToGstringDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionConvertConcatenationToGstringBefore(),
+            GroovyIntentionLocalize.intentionConvertConcatenationToGstringAfter()
+        ));
+    }
+
     private static final String START_BRACE = "${";
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.convertConcatenationToGstringIntentionName();
     }
 

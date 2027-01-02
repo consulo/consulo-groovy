@@ -17,12 +17,11 @@ package org.jetbrains.plugins.groovy.impl.annotator.intentions.dynamic;
 
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.LowPriorityAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
-import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -38,7 +37,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrRefere
 /**
  * @author Maxim.Medvedev
  */
-public class DynamicMethodFix implements SyntheticIntentionAction, LowPriorityAction {
+public class DynamicMethodFix implements LocalQuickFix, LowPriorityAction {
     private final GrReferenceExpression myReferenceExpression;
     private final String mySignature;
 
@@ -49,7 +48,7 @@ public class DynamicMethodFix implements SyntheticIntentionAction, LowPriorityAc
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyLocalize.addDynamicMethod0(mySignature);
     }
 
@@ -72,13 +71,13 @@ public class DynamicMethodFix implements SyntheticIntentionAction, LowPriorityAc
 
     @Override
     @RequiredReadAction
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile psiFile) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return myReferenceExpression.isValid();
     }
 
     @Override
     @RequiredUIAccess
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile psiFile) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
         DynamicDialog dialog = new DynamicMethodDialog(myReferenceExpression);
         dialog.show();
     }
@@ -101,7 +100,7 @@ public class DynamicMethodFix implements SyntheticIntentionAction, LowPriorityAc
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         return new IntentionPreviewInfo.CustomDiff(
             GroovyFileType.GROOVY_FILE_TYPE,
             "",

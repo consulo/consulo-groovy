@@ -254,6 +254,22 @@ intention.category.groovy.style:
     text: Groovy-style
 intention.crete.test.groovy:
     text: Groovy
+intention.grab.dependencies.name:
+    text: Grab the artifacts
+intention.group.closures:
+    text: Closures
+intention.group.comments:
+    text: Comments
+intention.group.control.flow:
+    text: Control Flow
+intention.group.conversions:
+    text: Conversions
+intention.group.groovy.declaration:
+    text: Groovy Declaration
+intention.group.groovy.other:
+    text: Groovy Other
+intention.group.groovy.style:
+    text: Groovy Style
 invert.if.intention.family.name:
     text: Invert If Condition
 invert.if.intention.name:

@@ -19,6 +19,9 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.RefactoringFactory;
 import consulo.language.psi.PsiElement;
@@ -28,10 +31,13 @@ import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.util.io.FileUtil;
 import jakarta.annotation.Nonnull;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefinition;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -39,6 +45,35 @@ import java.util.function.Consumer;
  */
 public class RenameFileWithClassIntention extends Intention implements Consumer<GrTypeDefinition> {
     private String myNewFileName = null;
+
+    @Override
+    public String getId() {
+        return "groovy.RenameFileWithClassIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupConversions()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionRenameFileWithClassDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionRenameFileWithClassBefore(),
+            GroovyIntentionLocalize.intentionRenameFileWithClassAfter()
+        ));
+    }
 
     @Override
     @RequiredWriteAction
@@ -49,7 +84,7 @@ public class RenameFileWithClassIntention extends Intention implements Consumer<
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.renameFileTo0(myNewFileName);
     }
 
@@ -70,7 +105,7 @@ public class RenameFileWithClassIntention extends Intention implements Consumer<
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    protected IntentionPreviewInfo generatePreview(IntentionContext previewContext) {
         return IntentionPreviewInfo.EMPTY;
     }
 }

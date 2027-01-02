@@ -24,11 +24,11 @@ import consulo.language.editor.AutoImportHelper;
 import consulo.language.editor.CodeInsightSettings;
 import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.rawHighlight.HighlightInfoType;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.logging.attachment.AttachmentFactory;
@@ -39,13 +39,12 @@ import consulo.undoRedo.UndoManager;
 import consulo.undoRedo.util.UndoUtil;
 import consulo.util.lang.Comparing;
 import consulo.virtualFileSystem.VirtualFile;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.impl.editor.GroovyImportOptimizer;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.api.toplevel.imports.GrImportStatement;
 
-import jakarta.annotation.Nonnull;
-
-public class GroovyOptimizeImportsFix implements SyntheticIntentionAction {
+public class GroovyOptimizeImportsFix implements LocalQuickFix {
     private static final Logger LOG =
         Logger.getInstance("#org.jetbrains.plugins.groovy.codeInspection.local.GroovyPostHighlightingPass");
     private final boolean onTheFly;
@@ -55,14 +54,16 @@ public class GroovyOptimizeImportsFix implements SyntheticIntentionAction {
     }
 
     @Override
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
+        PsiFile file = descriptor.getFile();
         Runnable optimize = new GroovyImportOptimizer().processFile(file);
         GroovyOptimizeImportsFix.invokeOnTheFlyImportOptimizer(optimize, file, editor);
     }
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyInspectionLocalize.optimizeAllImports();
     }
 
@@ -72,7 +73,9 @@ public class GroovyOptimizeImportsFix implements SyntheticIntentionAction {
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
+        PsiFile file = descriptor.getFile();
         return file instanceof GroovyFile && (!onTheFly || timeToOptimizeImports((GroovyFile) file, editor));
     }
 

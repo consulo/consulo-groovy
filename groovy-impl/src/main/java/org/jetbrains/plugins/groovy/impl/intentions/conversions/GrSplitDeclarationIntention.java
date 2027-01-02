@@ -18,11 +18,15 @@ package org.jetbrains.plugins.groovy.impl.intentions.conversions;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringUtil;
@@ -35,10 +39,41 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrVariableDeclaratio
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 import org.jetbrains.plugins.groovy.lang.psi.api.types.GrTypeElement;
 
+import java.util.List;
+
 /**
  * @author Max Medvedev
  */
 public class GrSplitDeclarationIntention extends Intention {
+    @Override
+    public String getId() {
+        return "groovy.GrSplitDeclarationIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupConversions()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionGrSplitDeclarationDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionGrSplitDeclarationBefore(),
+            GroovyIntentionLocalize.intentionGrSplitDeclarationAfter()
+        ));
+    }
+
     @Override
     @RequiredWriteAction
     protected void processIntention(@Nonnull PsiElement element, Project project, Editor editor) throws IncorrectOperationException {
@@ -140,7 +175,7 @@ public class GrSplitDeclarationIntention extends Intention {
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return myText;
     }
 

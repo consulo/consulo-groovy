@@ -15,26 +15,24 @@
  */
 package org.jetbrains.plugins.groovy.impl.intentions.base;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.SelectionModel;
-import consulo.document.util.TextRange;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.SingleFixIntentionTool;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.impl.intentions.utils.BoolUtils;
-import org.jetbrains.plugins.groovy.impl.refactoring.GroovyRefactoringUtil;
-import org.jetbrains.plugins.groovy.lang.psi.GroovyFileBase;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrExpression;
 
 
-public abstract class Intention implements IntentionAction {
-    @SafeFieldForPreview
+public abstract class Intention extends SingleFixIntentionTool {
     private final PsiElementPredicate predicate;
 
     /**
@@ -46,7 +44,10 @@ public abstract class Intention implements IntentionAction {
     }
 
     @RequiredWriteAction
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    protected void applyFix(IntentionContext context) {
+        Project project = context.project();
+        Editor editor = context.editor();
+        PsiFile file = context.file();
         PsiElement element = findMatchingElement(file, editor);
         if (element == null) {
             return;
@@ -82,48 +83,9 @@ public abstract class Intention implements IntentionAction {
     }
 
     @Nullable
+    @RequiredReadAction
     PsiElement findMatchingElement(PsiFile file, Editor editor) {
-        if (!(file instanceof GroovyFileBase)) {
-            return null;
-        }
-
-        SelectionModel selectionModel = editor.getSelectionModel();
-        if (selectionModel.hasSelection()) {
-            TextRange selectionRange = new TextRange(selectionModel.getSelectionStart(), selectionModel.getSelectionEnd());
-            PsiElement element = GroovyRefactoringUtil
-                .findElementInRange(file, selectionModel.getSelectionStart(), selectionModel.getSelectionEnd(), PsiElement.class);
-            while (element != null && element.getTextRange() != null && selectionRange.contains(element.getTextRange())) {
-                if (predicate.satisfiedBy(element)) {
-                    return element;
-                }
-                element = element.getParent();
-            }
-        }
-
-        int position = editor.getCaretModel().getOffset();
-        PsiElement element = file.findElementAt(position);
-        while (element != null) {
-            if (predicate.satisfiedBy(element)) {
-                return element;
-            }
-            if (isStopElement(element)) {
-                break;
-            }
-            element = element.getParent();
-        }
-
-        element = file.findElementAt(position - 1);
-        while (element != null) {
-            if (predicate.satisfiedBy(element)) {
-                return element;
-            }
-            if (isStopElement(element)) {
-                return null;
-            }
-            element = element.getParent();
-        }
-
-        return null;
+        return CaretElementFinder.find(file, editor, predicate, this::isStopElement);
     }
 
     protected boolean isStopElement(PsiElement element) {
@@ -131,8 +93,11 @@ public abstract class Intention implements IntentionAction {
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
-        return findMatchingElement(file, editor) != null;
+    @RequiredReadAction
+    protected @Nullable LocalizeValue getFixName(IntentionContext context) {
+        Editor editor = context.editor();
+        PsiFile file = context.file();
+        return findMatchingElement(file, editor) != null ? getName() : null;
     }
 
     @Override

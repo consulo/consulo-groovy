@@ -29,10 +29,14 @@ import consulo.content.bundle.Sdk;
 import consulo.content.library.Library;
 import consulo.content.library.LibraryTable;
 import consulo.execution.CantRunException;
+import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.java.execution.configurations.OwnJavaParameters;
 import consulo.java.execution.projectRoots.OwnJdkUtil;
 import consulo.java.language.module.extension.JavaModuleExtension;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.Language;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionExample;
+import consulo.language.editor.intention.SingleFixIntentionTool;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiRecursiveElementWalkingVisitor;
@@ -68,11 +72,14 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.archive.ArchiveVfsUtil;
 import consulo.virtualFileSystem.util.PathsList;
 import jakarta.annotation.Nonnull;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.grape.GrapeRunner;
 import org.jetbrains.plugins.groovy.impl.runner.DefaultGroovyScriptRunner;
 import org.jetbrains.plugins.groovy.impl.runner.GroovyScriptRunConfiguration;
 import org.jetbrains.plugins.groovy.impl.runner.GroovyScriptRunner;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotation;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.net.MalformedURLException;
@@ -84,47 +91,80 @@ import java.util.function.Function;
 /**
  * @author peter
  */
-public class GrabDependencies implements IntentionAction {
+public class GrabDependencies extends SingleFixIntentionTool {
     private static final Logger LOG = Logger.getInstance("#org.jetbrains.plugins.groovy.grape.GrabDependencies");
 
     private static final NotificationGroup NOTIFICATION_GROUP = new NotificationGroup("Grape", NotificationDisplayType.BALLOON, true);
 
+    @Override
+    public String getId() {
+        return "groovy.GrabDependencies";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[0];
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionGrabDependenciesDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionGrabDependenciesBefore(),
+            GroovyIntentionLocalize.intentionGrabDependenciesAfter()
+        ));
+    }
+
     @Nonnull
     @Override
-    public LocalizeValue getText() {
-        return LocalizeValue.localizeTODO("Grab the artifacts");
+    public LocalizeValue getName() {
+        return GroovyIntentionLocalize.intentionGrabDependenciesName();
     }
 
     @Override
     @RequiredReadAction
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    protected @Nullable LocalizeValue getFixName(IntentionContext context) {
+        Editor editor = context.editor();
+        PsiFile file = context.file();
         GrAnnotation anno =
             PsiTreeUtil.findElementOfClassAtOffset(file, editor.getCaretModel().getOffset(), GrAnnotation.class, false);
         if (anno == null) {
-            return false;
+            return null;
         }
 
         String qName = anno.getQualifiedName();
         if (qName == null || !(qName.startsWith(GrabAnnos.GRAB_ANNO) || GrabAnnos.GRAPES_ANNO.equals(qName))) {
-            return false;
+            return null;
         }
 
         Module module = file.getModule();
         if (module == null) {
-            return false;
+            return null;
         }
 
         Sdk sdk = ModuleUtilCore.getSdk(module, JavaModuleExtension.class);
         if (sdk == null) {
-            return false;
+            return null;
         }
 
-        return file.getOriginalFile().getVirtualFile() != null;
+        return file.getOriginalFile().getVirtualFile() != null ? getName() : null;
     }
 
     @Override
     @RequiredUIAccess
-    public void invoke(@Nonnull final Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    protected void applyFix(IntentionContext context) {
+        Project project = context.project();
+        PsiFile file = context.file();
         final Module module = file.getModule();
         assert module != null;
 

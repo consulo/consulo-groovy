@@ -15,7 +15,6 @@
  */
 package org.jetbrains.plugins.groovy.impl.intentions.declaration;
 
-import consulo.ui.UIAccess;
 import com.intellij.java.impl.codeInsight.CodeInsightUtil;
 import com.intellij.java.impl.codeInsight.daemon.impl.quickfix.CreateFromUsageBaseFix;
 import com.intellij.java.impl.codeInsight.intention.impl.CreateClassDialog;
@@ -27,10 +26,12 @@ import com.intellij.java.language.psi.PsiTypeParameter;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import consulo.application.ApplicationManager;
 import consulo.application.Result;
-import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
 import consulo.fileEditor.history.IdeDocumentHistory;
+import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
 import consulo.language.editor.WriteCommandAction;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.template.Template;
 import consulo.language.editor.template.TemplateBuilder;
@@ -39,12 +40,15 @@ import consulo.language.editor.template.event.TemplateEditingAdapter;
 import consulo.language.psi.*;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
+import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.ex.awt.Messages;
 import consulo.util.lang.ref.Ref;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.actions.GroovyTemplates;
 import org.jetbrains.plugins.groovy.impl.annotator.intentions.CreateClassActionBase;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
@@ -54,11 +58,42 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefini
 import org.jetbrains.plugins.groovy.lang.psi.api.types.GrCodeReferenceElement;
 import org.jetbrains.plugins.groovy.lang.psi.api.types.GrTypeParameterList;
 
+import java.util.List;
+
 /**
  * @author Max Medvedev
  */
 public class GrCreateSubclassAction extends CreateSubclassAction {
     private static final Logger LOG = Logger.getInstance(GrCreateSubclassAction.class);
+
+    @Override
+    public String getId() {
+        return "groovy.GrCreateSubclassAction";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupGroovyDeclaration()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionGrCreateSubclassDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionGrCreateSubclassBefore(),
+            GroovyIntentionLocalize.intentionGrCreateSubclassAfter()
+        ));
+    }
 
     @Override
     protected boolean isSupportedLanguage(PsiClass aClass) {

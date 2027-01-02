@@ -16,26 +16,23 @@
 package org.jetbrains.plugins.groovy.impl.dsl;
 
 import consulo.application.dumb.DumbAware;
-import consulo.codeEditor.Editor;
 import consulo.document.FileDocumentManager;
 import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.AnnotationHolder;
 import consulo.language.editor.annotation.Annotator;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.dsl.DslActivationStatus;
 import org.jetbrains.plugins.groovy.dsl.GdslUtil;
 import org.jetbrains.plugins.groovy.dsl.GroovyDslFileIndex;
 import org.jetbrains.plugins.groovy.impl.codeInspection.GroovyQuickFixFactory;
 import org.jetbrains.plugins.groovy.impl.util.GrFileIndexUtil;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
-
-import jakarta.annotation.Nonnull;
 
 import static org.jetbrains.plugins.groovy.dsl.DslActivationStatus.Status.*;
 
@@ -78,7 +75,7 @@ public class GroovyDslAnnotator implements Annotator, DumbAware {
         annotation.registerFix(new ActivateFix(vfile));
     }
 
-    private static class ActivateFix implements IntentionAction {
+    private static class ActivateFix implements LocalQuickFix {
         private final VirtualFile myVfile;
 
         public ActivateFix(VirtualFile vfile) {
@@ -87,17 +84,17 @@ public class GroovyDslAnnotator implements Annotator, DumbAware {
 
         @Nonnull
         @Override
-        public LocalizeValue getText() {
+        public LocalizeValue getName() {
             return LocalizeValue.localizeTODO("Activate back");
         }
 
         @Override
-        public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+        public boolean isAvailable(ProblemDescriptor descriptor) {
             return true;
         }
 
         @Override
-        public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
             FileDocumentManager.getInstance().saveAllDocuments();
             GroovyDslFileIndex.activate(myVfile);
             DaemonCodeAnalyzer.getInstance(project).restart();

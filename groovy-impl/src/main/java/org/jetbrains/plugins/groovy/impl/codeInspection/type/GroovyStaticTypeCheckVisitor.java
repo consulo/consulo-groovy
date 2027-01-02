@@ -16,7 +16,6 @@
 package org.jetbrains.plugins.groovy.impl.codeInspection.type;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.language.editor.annotation.AnnotationBuilder;
 import consulo.language.editor.annotation.AnnotationHolder;
@@ -24,10 +23,7 @@ import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
 import consulo.language.editor.inspection.scheme.InspectionManager;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
@@ -95,23 +91,18 @@ public class GroovyStaticTypeCheckVisitor extends GroovyTypeCheckVisitor {
         AnnotationBuilder builder = myHolder.newError(description).range(location);
         if (fixes != null) {
             for (final LocalQuickFix fix : fixes) {
-                builder.withFix(new IntentionAction() {
+                builder.withFix(new LocalQuickFix() {
                     @Nonnull
                     @Override
-                    public LocalizeValue getText() {
+                    public LocalizeValue getName() {
                         return fix.getName();
                     }
 
                     @Override
-                    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
-                        return true;
-                    }
-
-                    @Override
-                    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-                        ProblemDescriptor descriptor = InspectionManager.getInstance(project)
+                    public void applyFix(Project project, ProblemDescriptor descriptor) {
+                        ProblemDescriptor problem = InspectionManager.getInstance(project)
                             .createProblemDescriptor(location, description.get(), fixes, highlightType, fixes.length == 1, false);
-                        fix.applyFix(project, descriptor);
+                        fix.applyFix(project, problem);
                     }
 
                     @Override

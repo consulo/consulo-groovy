@@ -23,7 +23,7 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
-import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
+import org.jetbrains.plugins.groovy.impl.intentions.base.CaretElementFix;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.GrAnnotation;
 
@@ -31,10 +31,10 @@ import org.jetbrains.plugins.groovy.lang.psi.api.auxiliary.modifiers.annotation.
  * @author Max Medvedev
  * @since 2014-06-02
  */
-public class GrRemoveAnnotationIntention extends Intention {
+public class GrRemoveAnnotationIntention extends CaretElementFix {
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.grRemoveAnnotationIntentionName();
     }
 

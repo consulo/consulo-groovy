@@ -2,15 +2,13 @@ package org.jetbrains.plugins.groovy.impl.codeInspection.local;
 
 import com.intellij.java.impl.refactoring.util.CanonicalTypes;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.language.editor.FileModificationService;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
@@ -27,7 +25,7 @@ import java.util.List;
 /**
  * @author Max Medvedev
  */
-public class RemoveUnusedGrParameterFix implements IntentionAction {
+public class RemoveUnusedGrParameterFix implements LocalQuickFix {
     private String myName;
 
     public RemoveUnusedGrParameterFix(GrParameter parameter) {
@@ -36,21 +34,21 @@ public class RemoveUnusedGrParameterFix implements IntentionAction {
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.removeParameter0(myName);
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
-        PsiElement at = file.findElementAt(editor.getCaretModel().getOffset());
+    public boolean isAvailable(ProblemDescriptor descriptor) {
+        PsiElement at = descriptor.getFile().findElementAt(descriptor.getOffset());
         GrParameter parameter = PsiTreeUtil.getParentOfType(at, GrParameter.class);
 
         return parameter != null && myName.equals(parameter.getName());
     }
 
     @Override
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-        PsiElement at = file.findElementAt(editor.getCaretModel().getOffset());
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        PsiElement at = descriptor.getFile().findElementAt(descriptor.getOffset());
         GrParameter parameter = PsiTreeUtil.getParentOfType(at, GrParameter.class);
         if (parameter == null) {
             return;
@@ -89,8 +87,8 @@ public class RemoveUnusedGrParameterFix implements IntentionAction {
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
-        PsiElement at = psiFile.findElementAt(editor.getCaretModel().getOffset());
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+        PsiElement at = previewDescriptor.getFile().findElementAt(previewDescriptor.getOffset());
         GrParameter parameter = PsiTreeUtil.getParentOfType(at, GrParameter.class);
         if (parameter == null) {
             return IntentionPreviewInfo.EMPTY;

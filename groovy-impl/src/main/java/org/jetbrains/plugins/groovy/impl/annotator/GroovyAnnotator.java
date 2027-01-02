@@ -41,7 +41,6 @@ import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
 import consulo.language.editor.inspection.scheme.InspectionManager;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.impl.psi.LightElement;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.*;
@@ -2020,7 +2019,7 @@ public class GroovyAnnotator extends GroovyElementVisitor {
         @Nonnull GrReferenceList list,
         @Nonnull Predicate<PsiClass> applicabilityCondition,
         @Nonnull LocalizeValue message,
-        @Nullable IntentionAction fix
+        @Nullable LocalQuickFix fix
     ) {
         for (GrCodeReferenceElement refElement : list.getReferenceElementsGroovy()) {
             if (refElement.resolve() instanceof PsiClass psiClass && !applicabilityCondition.test(psiClass)) {

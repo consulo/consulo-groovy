@@ -19,9 +19,8 @@ import com.intellij.java.impl.codeInsight.generation.OverrideImplementUtil;
 import com.intellij.java.impl.codeInsight.generation.PsiGenerationInfo;
 import com.intellij.java.language.psi.*;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -50,7 +49,7 @@ import java.util.List;
 /**
  * @author ven
  */
-public class CreateMethodFromUsageFix extends GrCreateFromUsageBaseFix implements IntentionAction {
+public class CreateMethodFromUsageFix extends GrCreateFromUsageBaseFix {
     public CreateMethodFromUsageFix(@Nonnull GrReferenceExpression refExpression) {
         super(refExpression);
     }
@@ -58,14 +57,14 @@ public class CreateMethodFromUsageFix extends GrCreateFromUsageBaseFix implement
     @Override
     @Nonnull
     @RequiredReadAction
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyLocalize.createMethodFromUsage(getMethodName());
     }
 
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         List<PsiClass> classes = getTargetClasses();
         if (classes.isEmpty()) {
             return IntentionPreviewInfo.EMPTY;

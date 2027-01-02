@@ -18,14 +18,15 @@ package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.concurrent.coroutine.WriteLock;
 import consulo.application.ReadAction;
 import consulo.application.WriteAction;
+import consulo.application.concurrent.coroutine.WriteLock;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.hint.HintManager;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.*;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
@@ -61,7 +62,7 @@ import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
  * @author ilyas
  */
 public abstract class CreateClassFix {
-    public static IntentionAction createClassFromNewAction(final GrNewExpression expression) {
+    public static LocalQuickFix createClassFromNewAction(final GrNewExpression expression) {
         return new CreateClassActionBase(GrCreateClassKind.CLASS, expression.getReferenceElement()) {
             @Override
             @RequiredUIAccess
@@ -78,7 +79,7 @@ public abstract class CreateClassFix {
                 String name = ReadAction.compute(myRefElement::getReferenceName);
                 Module module = ReadAction.compute(file::getModule);
 
-                PsiDirectory targetDirectory = getTargetDirectory(project, qualifier, name, module, getText());
+                PsiDirectory targetDirectory = getTargetDirectory(project, qualifier, name, module, getName());
                 if (targetDirectory == null) {
                     return;
                 }
@@ -147,7 +148,7 @@ public abstract class CreateClassFix {
         });
     }
 
-    public static IntentionAction createClassFixAction(final GrReferenceElement refElement, GrCreateClassKind type) {
+    public static LocalQuickFix createClassFixAction(final GrReferenceElement refElement, GrCreateClassKind type) {
         return new CreateClassActionBase(type, refElement) {
             @Override
             @RequiredUIAccess
@@ -254,7 +255,7 @@ public abstract class CreateClassFix {
                 String name = myRefElement.getReferenceName();
                 assert name != null;
                 Module module = ModuleUtilCore.findModuleForPsiElement(file);
-                PsiDirectory targetDirectory = getTargetDirectory(project, pack, name, module, getText());
+                PsiDirectory targetDirectory = getTargetDirectory(project, pack, name, module, getName());
                 if (targetDirectory == null) {
                     return;
                 }
@@ -282,8 +283,8 @@ public abstract class CreateClassFix {
 
             @Override
             @RequiredReadAction
-            public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
-                if (!super.isAvailable(project, editor, file)) {
+            public boolean isAvailable(ProblemDescriptor descriptor) {
+                if (!super.isAvailable(descriptor)) {
                     return false;
                 }
 

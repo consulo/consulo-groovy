@@ -21,7 +21,6 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.language.editor.inspection.LocalQuickFix;
-import consulo.language.editor.intention.IntentionAction;
 import org.jetbrains.plugins.groovy.impl.lang.GrCreateClassKind;
 import org.jetbrains.plugins.groovy.lang.psi.GrReferenceElement;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.arguments.GrArgumentLabel;
@@ -39,30 +38,30 @@ public abstract class GroovyQuickFixFactory {
     return Application.get().getInstance(GroovyQuickFixFactory.class);
   }
 
-  public abstract IntentionAction createDynamicMethodFix(GrReferenceExpression expression, PsiType[] types);
+  public abstract LocalQuickFix createDynamicMethodFix(GrReferenceExpression expression, PsiType[] types);
 
-  public abstract IntentionAction createDynamicPropertyFix(GrReferenceExpression expression);
+  public abstract LocalQuickFix createDynamicPropertyFix(GrReferenceExpression expression);
 
-  public abstract IntentionAction createGroovyAddImportAction(GrReferenceElement element);
+  public abstract LocalQuickFix createGroovyAddImportAction(GrReferenceElement element);
 
-  public abstract IntentionAction createClassFromNewAction(GrNewExpression parent);
+  public abstract LocalQuickFix createClassFromNewAction(GrNewExpression parent);
 
-  public abstract IntentionAction createClassFixAction(GrReferenceElement element, GrCreateClassKind anInterface);
+  public abstract LocalQuickFix createClassFixAction(GrReferenceElement element, GrCreateClassKind anInterface);
 
-  public abstract IntentionAction createCreateFieldFromUsageFix(GrReferenceExpression expr);
+  public abstract LocalQuickFix createCreateFieldFromUsageFix(GrReferenceExpression expr);
 
-  public abstract IntentionAction createCreateGetterFromUsageFix(GrReferenceExpression expr, PsiClass aClass);
+  public abstract LocalQuickFix createCreateGetterFromUsageFix(GrReferenceExpression expr, PsiClass aClass);
 
-  public abstract IntentionAction createCreateSetterFromUsageFix(GrReferenceExpression expr);
+  public abstract LocalQuickFix createCreateSetterFromUsageFix(GrReferenceExpression expr);
 
-  public abstract IntentionAction createCreateMethodFromUsageFix(GrReferenceExpression expr);
+  public abstract LocalQuickFix createCreateMethodFromUsageFix(GrReferenceExpression expr);
 
-  public abstract IntentionAction createCreateLocalVariableFromUsageFix(GrReferenceExpression expr,
+  public abstract LocalQuickFix createCreateLocalVariableFromUsageFix(GrReferenceExpression expr,
                                                                         GrVariableDeclarationOwner owner);
 
-  public abstract IntentionAction createCreateParameterFromUsageFix(GrReferenceExpression expr);
+  public abstract LocalQuickFix createCreateParameterFromUsageFix(GrReferenceExpression expr);
 
-  public abstract IntentionAction createGroovyStaticImportMethodFix(GrMethodCall parent);
+  public abstract LocalQuickFix createGroovyStaticImportMethodFix(GrMethodCall parent);
 
   public abstract GroovyFix createRenameFix();
 
@@ -79,9 +78,9 @@ public abstract class GroovyQuickFixFactory {
 
   public abstract GroovyFix createAddClassToExtendsFix(GrTypeDefinition aClass, String comparable);
 
-  public abstract IntentionAction createOptimizeImportsFix(boolean onTheFly);
+  public abstract LocalQuickFix createOptimizeImportsFix(boolean onTheFly);
 
-  public abstract IntentionAction createRemoveUnusedGrParameterFix(GrParameter parameter);
+  public abstract LocalQuickFix createRemoveUnusedGrParameterFix(GrParameter parameter);
 
-  public abstract IntentionAction createInvestigateFix(String reason);
+  public abstract LocalQuickFix createInvestigateFix(String reason);
 }

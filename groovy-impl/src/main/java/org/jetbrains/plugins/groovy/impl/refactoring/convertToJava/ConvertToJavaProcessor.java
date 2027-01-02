@@ -26,6 +26,7 @@ import consulo.document.Document;
 import consulo.fileEditor.FileEditorManager;
 import consulo.groovy.impl.localize.GroovyRefactoringLocalize;
 import consulo.language.codeStyle.CodeStyleManager;
+import consulo.language.editor.intention.IntentionContext;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.ui.UsageViewDescriptorAdapter;
@@ -143,7 +144,7 @@ public class ConvertToJavaProcessor extends BaseRefactoringProcessor {
         PsiClass[] inner = ((PsiJavaFile) newFile).getClasses();
         for (PsiClass psiClass : inner) {
             MoveClassToSeparateFileFix fix = new MoveClassToSeparateFileFix(psiClass);
-            if (fix.isAvailable(myProject, null, (PsiFile) newFile)) {
+            if (fix.isAvailable(IntentionContext.of(myProject, null, (PsiFile) newFile).createDescriptor(fix))) {
                 moveToSeparateFile(psiClass, (PsiFile) newFile);
             }
         }

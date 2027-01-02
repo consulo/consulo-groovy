@@ -15,12 +15,10 @@
  */
 package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 
-import consulo.codeEditor.Editor;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.annotation.Nonnull;
@@ -33,22 +31,22 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.clauses.GrForInClaus
 /**
  * @author Max Medvedev
  */
-public class ReplaceDelimiterFix implements SyntheticIntentionAction {
+public class ReplaceDelimiterFix implements LocalQuickFix {
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return LocalizeValue.localizeTODO("Replace ':' with 'in'");
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return true;
     }
 
     @Override
     @RequiredUIAccess
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-        PsiElement at = file.findElementAt(editor.getCaretModel().getOffset());
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        PsiElement at = descriptor.getFile().findElementAt(descriptor.getOffset());
         GrForStatement forStatement = PsiTreeUtil.getParentOfType(at, GrForStatement.class);
         if (forStatement == null) {
             return;

@@ -21,19 +21,25 @@ import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
 import consulo.language.ast.ASTNode;
 import consulo.language.ast.IElementType;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.parser.GroovyElementTypes;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.literals.GrLiteral;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.literals.GrString;
+
+import java.util.List;
 
 import static org.jetbrains.plugins.groovy.lang.psi.util.GrStringUtil.*;
 
@@ -43,9 +49,38 @@ import static org.jetbrains.plugins.groovy.lang.psi.util.GrStringUtil.*;
 public class RemoveUnnecessaryEscapeCharactersIntention extends Intention {
     public static final String HINT = "Remove unnecessary escape characters";
 
+    @Override
+    public String getId() {
+        return "groovy.RemoveUnnecessaryEscapeCharactersIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupConversions()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionRemoveUnnecessaryEscapeCharactersDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionRemoveUnnecessaryEscapeCharactersBefore(),
+            GroovyIntentionLocalize.intentionRemoveUnnecessaryEscapeCharactersAfter()
+        ));
+    }
+
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.removeUnnecessaryEscapeCharactersIntentionName();
     }
 

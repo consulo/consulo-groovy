@@ -19,7 +19,6 @@ import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.component.ServiceImpl;
 import consulo.language.editor.inspection.LocalQuickFix;
-import consulo.language.editor.intention.IntentionAction;
 import jakarta.inject.Singleton;
 import org.jetbrains.plugins.groovy.impl.annotator.intentions.*;
 import org.jetbrains.plugins.groovy.impl.annotator.intentions.dynamic.DynamicMethodFix;
@@ -45,64 +44,64 @@ import org.jetbrains.plugins.groovy.lang.psi.api.util.GrVariableDeclarationOwner
 @Singleton
 public class GroovyQuickFixFactoryImpl extends GroovyQuickFixFactory {
   @Override
-  public IntentionAction createDynamicMethodFix(GrReferenceExpression expression, PsiType[] types) {
+  public LocalQuickFix createDynamicMethodFix(GrReferenceExpression expression, PsiType[] types) {
     return new DynamicMethodFix(expression, types);
   }
 
   @Override
-  public IntentionAction createDynamicPropertyFix(GrReferenceExpression expression) {
+  public LocalQuickFix createDynamicPropertyFix(GrReferenceExpression expression) {
     return new DynamicPropertyFix(expression);
   }
 
   @Override
-  public IntentionAction createGroovyAddImportAction(GrReferenceElement element) {
+  public LocalQuickFix createGroovyAddImportAction(GrReferenceElement element) {
     return new GroovyAddImportAction(element);
   }
 
   @Override
-  public IntentionAction createClassFromNewAction(GrNewExpression parent) {
+  public LocalQuickFix createClassFromNewAction(GrNewExpression parent) {
     return CreateClassFix.createClassFromNewAction(parent);
   }
 
   @Override
-  public IntentionAction createClassFixAction(GrReferenceElement element, GrCreateClassKind anInterface) {
+  public LocalQuickFix createClassFixAction(GrReferenceElement element, GrCreateClassKind anInterface) {
     return CreateClassFix.createClassFixAction(element, anInterface);
   }
 
   @Override
-  public IntentionAction createCreateFieldFromUsageFix(GrReferenceExpression expr) {
+  public LocalQuickFix createCreateFieldFromUsageFix(GrReferenceExpression expr) {
     String referenceName = expr.getReferenceName();
     return referenceName == null ? null : new CreateFieldFromUsageFix(expr, referenceName);
   }
 
   @Override
-  public IntentionAction createCreateGetterFromUsageFix(GrReferenceExpression expr, PsiClass aClass) {
+  public LocalQuickFix createCreateGetterFromUsageFix(GrReferenceExpression expr, PsiClass aClass) {
     return new CreateGetterFromUsageFix(expr, aClass);
   }
 
   @Override
-  public IntentionAction createCreateSetterFromUsageFix(GrReferenceExpression expr) {
+  public LocalQuickFix createCreateSetterFromUsageFix(GrReferenceExpression expr) {
     return new CreateSetterFromUsageFix(expr);
   }
 
   @Override
-  public IntentionAction createCreateMethodFromUsageFix(GrReferenceExpression expr) {
+  public LocalQuickFix createCreateMethodFromUsageFix(GrReferenceExpression expr) {
     return new CreateMethodFromUsageFix(expr);
   }
 
   @Override
-  public IntentionAction createCreateLocalVariableFromUsageFix(GrReferenceExpression expr,
+  public LocalQuickFix createCreateLocalVariableFromUsageFix(GrReferenceExpression expr,
                                                                GrVariableDeclarationOwner owner) {
     return new CreateLocalVariableFromUsageFix(expr, owner);
   }
 
   @Override
-  public IntentionAction createCreateParameterFromUsageFix(GrReferenceExpression expr) {
+  public LocalQuickFix createCreateParameterFromUsageFix(GrReferenceExpression expr) {
     return new CreateParameterFromUsageFix(expr);
   }
 
   @Override
-  public IntentionAction createGroovyStaticImportMethodFix(GrMethodCall parent) {
+  public LocalQuickFix createGroovyStaticImportMethodFix(GrMethodCall parent) {
     return new GroovyStaticImportMethodFix(parent);
   }
 
@@ -142,17 +141,17 @@ public class GroovyQuickFixFactoryImpl extends GroovyQuickFixFactory {
   }
 
   @Override
-  public IntentionAction createOptimizeImportsFix(boolean onTheFly) {
+  public LocalQuickFix createOptimizeImportsFix(boolean onTheFly) {
     return new GroovyOptimizeImportsFix(onTheFly);
   }
 
   @Override
-  public IntentionAction createRemoveUnusedGrParameterFix(GrParameter parameter) {
+  public LocalQuickFix createRemoveUnusedGrParameterFix(GrParameter parameter) {
     return new RemoveUnusedGrParameterFix(parameter);
   }
 
   @Override
-  public IntentionAction createInvestigateFix(String reason) {
+  public LocalQuickFix createInvestigateFix(String reason) {
     return new InvestigateFix(reason);
   }
 }

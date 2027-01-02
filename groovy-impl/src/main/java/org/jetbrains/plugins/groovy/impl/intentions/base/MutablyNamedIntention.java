@@ -15,12 +15,14 @@
  */
 package org.jetbrains.plugins.groovy.impl.intentions.base;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
+import consulo.language.editor.intention.IntentionContext;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
-import consulo.project.Project;
 import jakarta.annotation.Nonnull;
+import org.jspecify.annotations.Nullable;
 
 public abstract class MutablyNamedIntention extends Intention {
     @Nonnull
@@ -29,15 +31,18 @@ public abstract class MutablyNamedIntention extends Intention {
     protected abstract LocalizeValue getTextForElement(PsiElement element);
 
     @Nonnull
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return myText;
     }
 
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    @RequiredReadAction
+    protected @Nullable LocalizeValue getFixName(IntentionContext context) {
+        Editor editor = context.editor();
+        PsiFile file = context.file();
         PsiElement element = findMatchingElement(file, editor);
         if (element != null) {
             myText = getTextForElement(element);
         }
-        return element != null;
+        return element != null ? getName() : null;
     }
 }

@@ -15,18 +15,16 @@
  */
 package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 
-import org.jetbrains.plugins.groovy.GroovyFileType;
-import org.jetbrains.plugins.groovy.impl.intentions.base.IntentionUtils;
 import com.intellij.java.language.psi.JavaPsiFacade;
 import com.intellij.java.language.psi.PsiClassType;
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
-import consulo.fileEditor.FileEditorManager;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.ide.impl.idea.codeInsight.CodeInsightUtilBase;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.template.Template;
 import consulo.language.editor.template.TemplateBuilder;
@@ -36,16 +34,14 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.scope.GlobalSearchScope;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
-import consulo.navigation.OpenFileDescriptor;
-import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ArrayUtil;
-import consulo.virtualFileSystem.VirtualFile;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.impl.intentions.base.IntentionUtils;
 import org.jetbrains.plugins.groovy.impl.template.expressions.ChooseTypeExpression;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyPsiElementFactory;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.GrStatement;
@@ -59,7 +55,7 @@ import org.jetbrains.plugins.groovy.lang.psi.expectedTypes.TypeConstraint;
 /**
  * @author ven
  */
-public class CreateLocalVariableFromUsageFix implements SyntheticIntentionAction {
+public class CreateLocalVariableFromUsageFix implements LocalQuickFix {
     private final GrVariableDeclarationOwner myOwner;
     private final GrReferenceExpression myRefExpression;
 
@@ -70,18 +66,20 @@ public class CreateLocalVariableFromUsageFix implements SyntheticIntentionAction
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyLocalize.createVariableFromUsage(myRefExpression.getReferenceName());
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return myOwner.isValid() && myRefExpression.isValid();
     }
 
     @Override
     @RequiredUIAccess
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
+        PsiFile file = descriptor.getFile();
         PsiClassType type = JavaPsiFacade.getInstance(project).getElementFactory()
             .createTypeByFQClassName("Object", GlobalSearchScope.allScope(project));
         GrVariableDeclaration decl = GroovyPsiElementFactory.getInstance(project).createVariableDeclaration(
@@ -143,7 +141,7 @@ public class CreateLocalVariableFromUsageFix implements SyntheticIntentionAction
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         TypeConstraint[] constraints = GroovyExpectedTypesProvider.calculateTypeConstraints(myRefExpression);
         PsiType type = constraints.length == 0 || PsiType.VOID.equals(constraints[0].getType())
             ? PsiType.getJavaLangObject(myRefExpression.getManager(), myRefExpression.getResolveScope())

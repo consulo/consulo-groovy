@@ -22,10 +22,9 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorPopupHelper;
 import consulo.ide.impl.ui.impl.PopupChooserBuilder;
 import consulo.java.analysis.impl.localize.JavaQuickFixLocalize;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.ui.PsiElementListCellRenderer;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.language.psi.SmartPointerManager;
 import consulo.language.psi.SmartPsiElementPointer;
 import consulo.language.util.IncorrectOperationException;
@@ -35,21 +34,21 @@ import consulo.ui.ex.awt.JBList;
 import consulo.ui.ex.popup.JBPopup;
 import consulo.undoRedo.CommandProcessor;
 import jakarta.annotation.Nonnull;
-import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
+import org.jetbrains.plugins.groovy.impl.intentions.base.CaretElementFix;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.impl.lang.psi.util.GrStaticChecker;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrReferenceExpression;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import javax.swing.*;
 
 /**
  * @author Max Medvedev
  */
-public abstract class GrCreateFromUsageBaseFix extends Intention implements SyntheticIntentionAction {
+public abstract class GrCreateFromUsageBaseFix extends CaretElementFix {
     protected final SmartPsiElementPointer<GrReferenceExpression> myRefExpression;
 
     public GrCreateFromUsageBaseFix(@Nonnull GrReferenceExpression refExpression) {
@@ -63,7 +62,7 @@ public abstract class GrCreateFromUsageBaseFix extends Intention implements Synt
 
     @Override
     @RequiredReadAction
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         GrReferenceExpression element = myRefExpression.getElement();
         if (element == null || !element.isValid()) {
             return false;
@@ -116,7 +115,7 @@ public abstract class GrCreateFromUsageBaseFix extends Intention implements Synt
             CommandProcessor.getInstance().executeCommand(
                 project,
                 () -> aClass.getApplication().runWriteAction(() -> invokeImpl(project, aClass)),
-                getText().get(),
+                getName().get(),
                 null
             );
         };

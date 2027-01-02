@@ -24,11 +24,10 @@ import com.intellij.java.language.psi.util.PsiTypesUtil;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
@@ -37,7 +36,7 @@ import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.GroovyFileType;
-import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
+import org.jetbrains.plugins.groovy.impl.intentions.base.CaretElementFix;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.impl.refactoring.changeSignature.GrChangeSignatureDialog;
 import org.jetbrains.plugins.groovy.impl.refactoring.changeSignature.GrMethodDescriptor;
@@ -58,7 +57,7 @@ import java.util.List;
 /**
  * @author Max Medvedev
  */
-public class CreateParameterFromUsageFix extends Intention implements SyntheticIntentionAction {
+public class CreateParameterFromUsageFix extends CaretElementFix {
     private final String myName;
 
     public CreateParameterFromUsageFix(GrReferenceExpression ref) {
@@ -67,7 +66,7 @@ public class CreateParameterFromUsageFix extends Intention implements SyntheticI
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyLocalize.createParameterFromUsage(myName);
     }
 
@@ -170,8 +169,8 @@ public class CreateParameterFromUsageFix extends Intention implements SyntheticI
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
-        PsiElement at = psiFile.findElementAt(editor.getCaretModel().getOffset());
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+        PsiElement at = previewDescriptor.getFile().findElementAt(previewDescriptor.getOffset());
         GrMethod method = PsiTreeUtil.getParentOfType(at, GrMethod.class);
         if (method == null || myName == null) {
             return IntentionPreviewInfo.EMPTY;

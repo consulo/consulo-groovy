@@ -37,9 +37,11 @@ import consulo.groovy.impl.localize.GroovyInspectionLocalize;
 import consulo.language.editor.highlight.TextEditorHighlightingPass;
 import consulo.language.editor.highlight.UpdateHighlightersUtil;
 import consulo.language.editor.inspection.HighlightInfoTypeSeverityByKey;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.intention.IntentionContext;
 import consulo.language.editor.intention.QuickFixAction;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightInfo;
@@ -274,9 +276,10 @@ public class GroovyPostHighlightingPass extends TextEditorHighlightingPass {
             getColorsScheme(), getId());
 
         if (myUnusedImports != null && !myUnusedImports.isEmpty()) {
-            IntentionAction fix = GroovyQuickFixFactory.getInstance().createOptimizeImportsFix(true);
-            if (fix.isAvailable(myProject, myEditor, myFile) && myFile.isWritable()) {
-                fix.invoke(myProject, myEditor, myFile);
+            LocalQuickFix fix = GroovyQuickFixFactory.getInstance().createOptimizeImportsFix(true);
+            ProblemDescriptor descriptor = IntentionContext.of(myProject, myEditor, myFile).createDescriptor(fix);
+            if (fix.isAvailable(descriptor) && myFile.isWritable()) {
+                fix.applyFix(myProject, descriptor);
             }
         }
     }

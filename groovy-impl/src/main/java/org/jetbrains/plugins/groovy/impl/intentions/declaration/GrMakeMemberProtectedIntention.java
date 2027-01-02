@@ -17,11 +17,47 @@ package org.jetbrains.plugins.groovy.impl.intentions.declaration;
 
 import com.intellij.java.language.psi.PsiModifier;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
+import consulo.language.editor.intention.IntentionExample;
+import consulo.localize.LocalizeValue;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
+
+import java.util.List;
 
 /**
  * @author Max Medvedev
  */
 public class GrMakeMemberProtectedIntention extends GrChangeMemberVisibilityModifierBase {
+    @Override
+    public String getId() {
+        return "groovy.GrMakeMemberProtectedIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupGroovyDeclaration()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionGrMakeMemberProtectedDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionGrMakeMemberProtectedBefore(),
+            GroovyIntentionLocalize.intentionGrMakeMemberProtectedAfter()
+        ));
+    }
+
     public GrMakeMemberProtectedIntention() {
         super(PsiModifier.PROTECTED, GroovyIntentionLocalize.grMakeMemberProtectedIntentionName());
     }

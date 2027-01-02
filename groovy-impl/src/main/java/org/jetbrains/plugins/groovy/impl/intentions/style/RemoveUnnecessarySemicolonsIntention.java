@@ -15,25 +15,30 @@
  */
 package org.jetbrains.plugins.groovy.impl.intentions.style;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.HighlighterIterator;
 import consulo.codeEditor.SelectionModel;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
 import consulo.language.ast.IElementType;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionExample;
+import consulo.language.editor.intention.SingleFixIntentionTool;
 import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiRecursiveElementVisitor;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFileBase;
@@ -47,22 +52,55 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.members.GrMe
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * @author Max Medvedev
  */
-public class RemoveUnnecessarySemicolonsIntention implements IntentionAction {
+public class RemoveUnnecessarySemicolonsIntention extends SingleFixIntentionTool {
+    @Override
+    public String getId() {
+        return "groovy.RemoveUnnecessarySemicolonsIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupGroovyStyle()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionRemoveUnnecessarySemicolonsDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionRemoveUnnecessarySemicolonsBefore(),
+            GroovyIntentionLocalize.intentionRemoveUnnecessarySemicolonsAfter()
+        ));
+    }
+
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.removeUnnecessarySemicolonsName();
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    @RequiredReadAction
+    protected @Nullable LocalizeValue getFixName(IntentionContext context) {
+        Editor editor = context.editor();
+        PsiFile file = context.file();
         SelectionModel selectionModel = editor.getSelectionModel();
         if (!(file instanceof GroovyFileBase)) {
-            return false;
+            return null;
         }
 
         if (selectionModel.hasSelection()) {
@@ -70,14 +108,14 @@ public class RemoveUnnecessarySemicolonsIntention implements IntentionAction {
             int end = selectionModel.getSelectionEnd();
             while (!iterator.atEnd()) {
                 if (iterator.getTokenType() == GroovyTokenTypes.mSEMI) {
-                    return true;
+                    return getName();
                 }
                 if (iterator.getStart() > end) {
-                    return false;
+                    return null;
                 }
                 iterator.advance();
             }
-            return false;
+            return null;
         }
 
         int offset = editor.getCaretModel().getOffset();
@@ -86,28 +124,31 @@ public class RemoveUnnecessarySemicolonsIntention implements IntentionAction {
         }
         PsiElement element = file.findElementAt(offset);
         if (element == null) {
-            return false;
+            return null;
         }
         if (element.getNode().getElementType() == GroovyTokenTypes.mSEMI) {
-            return true;
+            return getName();
         }
 
         PsiElement next = PsiTreeUtil.nextLeaf(element);
         if (next != null && next.getNode().getElementType() == GroovyTokenTypes.mSEMI) {
-            return true;
+            return getName();
         }
 
 
         PsiElement prev = PsiTreeUtil.prevLeaf(element);
         if (prev != null && prev.getNode().getElementType() == GroovyTokenTypes.mSEMI) {
-            return true;
+            return getName();
         }
 
-        return false;
+        return null;
     }
 
     @Override
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    protected void applyFix(IntentionContext context) {
+        Project project = context.project();
+        Editor editor = context.editor();
+        PsiFile file = context.file();
         SelectionModel selectionModel = editor.getSelectionModel();
 
         Document document = editor.getDocument();

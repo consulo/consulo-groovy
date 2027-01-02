@@ -24,10 +24,12 @@ import com.intellij.java.language.psi.util.MethodSignatureUtil;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiReference;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.language.util.IncorrectOperationException;
@@ -38,6 +40,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.MultiMap;
 import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.impl.lang.documentation.GroovyPresentationUtil;
@@ -68,9 +71,38 @@ import java.util.Set;
 public class ConvertClosureToMethodIntention extends Intention {
     private static final Logger LOG = Logger.getInstance(ConvertClosureToMethodIntention.class);
 
+    @Override
+    public String getId() {
+        return "groovy.ConvertClosureToMethodIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupConversions()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionConvertClosureToMethodDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionConvertClosureToMethodBefore(),
+            GroovyIntentionLocalize.intentionConvertClosureToMethodAfter()
+        ));
+    }
+
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.convertClosureToMethodIntentionName();
     }
 
@@ -148,7 +180,7 @@ public class ConvertClosureToMethodIntention extends Intention {
                 );
             }
         }
-        ConflictsDialogDescriptor.confirmAndRun(project, conflicts, getText(), () -> execute(field, fieldUsages));
+        ConflictsDialogDescriptor.confirmAndRun(project, conflicts, getName(), () -> execute(field, fieldUsages));
     }
 
     @RequiredUIAccess
@@ -263,7 +295,7 @@ public class ConvertClosureToMethodIntention extends Intention {
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    protected IntentionPreviewInfo generatePreview(IntentionContext previewContext) {
         return IntentionPreviewInfo.EMPTY;
     }
 }

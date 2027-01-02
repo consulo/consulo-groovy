@@ -16,14 +16,13 @@
 package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.annotation.Nonnull;
@@ -33,7 +32,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefini
 /**
  * @author Max Medvedev
  */
-public class GrMoveClassToCorrectPlaceFix implements SyntheticIntentionAction {
+public class GrMoveClassToCorrectPlaceFix implements LocalQuickFix {
     private final GrTypeDefinition myClass;
 
     public GrMoveClassToCorrectPlaceFix(GrTypeDefinition clazz) {
@@ -43,18 +42,18 @@ public class GrMoveClassToCorrectPlaceFix implements SyntheticIntentionAction {
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyLocalize.moveClass0FromMethod(myClass.getName());
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return myClass.isValid();
     }
 
     @Override
     @RequiredUIAccess
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
         GrTypeDefinition containingClass = PsiTreeUtil.getParentOfType(myClass, GrTypeDefinition.class);
         if (containingClass != null) {
             containingClass.add(myClass);
@@ -79,7 +78,7 @@ public class GrMoveClassToCorrectPlaceFix implements SyntheticIntentionAction {
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         GrTypeDefinition containingClass = PsiTreeUtil.getParentOfType(myClass, GrTypeDefinition.class);
         return IntentionPreviewInfo.movePsi(myClass, containingClass != null ? containingClass : myClass.getContainingFile());
     }

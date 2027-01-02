@@ -21,7 +21,7 @@ import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiExpression;
 import com.intellij.java.language.psi.PsiMember;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -53,7 +53,7 @@ public class GroovyAddImportAction extends ImportClassFixBase<GrReferenceElement
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         if (!(myReference.getContainingFile() instanceof GroovyFile file)) {
             return IntentionPreviewInfo.EMPTY;
         }

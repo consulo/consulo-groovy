@@ -43,7 +43,7 @@ public abstract class GrChangeMemberVisibilityModifierBase extends Intention {
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return myText;
     }
 

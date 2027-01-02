@@ -19,9 +19,9 @@ import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
@@ -44,7 +44,7 @@ import java.util.Set;
  * @author Dmitry.Krasilschikov
  * @since 2007-09-21
  */
-public class ChangeExtendsImplementsQuickFix implements SyntheticIntentionAction {
+public class ChangeExtendsImplementsQuickFix implements LocalQuickFix {
     @Nullable
     private final GrExtendsClause myExtendsClause;
     @Nullable
@@ -60,18 +60,19 @@ public class ChangeExtendsImplementsQuickFix implements SyntheticIntentionAction
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyLocalize.changeImplementsAndExtendsClasses();
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
+        PsiFile file = descriptor.getFile();
         return myClass.isValid() && myClass.getManager().isInProject(file);
     }
 
     @Override
     @RequiredWriteAction
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
         Set<String> classes = new LinkedHashSet<>();
         Set<String> interfaces = new LinkedHashSet<>();
         Set<String> unknownClasses = new LinkedHashSet<>();

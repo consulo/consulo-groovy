@@ -22,7 +22,6 @@ import consulo.component.extension.ExtensionPoint;
 import consulo.groovy.localize.GroovyLocalize;
 import consulo.ide.impl.idea.util.CollectConsumer;
 import consulo.language.editor.inspection.LocalQuickFix;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.UnresolvedReferenceQuickFixUpdater;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
@@ -159,7 +158,7 @@ public class GrUnresolvedAccessChecker {
             List<LocalQuickFix> fixes = QuickFixFactory.getInstance().registerOrderEntryFixes(refElement);
             if (fixes != null) {
                 for (LocalQuickFix fix : fixes) {
-                    builder.registerFix((IntentionAction) fix);
+                    builder.registerFix((LocalQuickFix) fix);
                 }
             }
 
@@ -287,7 +286,7 @@ public class GrUnresolvedAccessChecker {
             List<LocalQuickFix> fixes = QuickFixFactory.getInstance().registerOrderEntryFixes(ref);
             if (fixes != null) {
                 for (LocalQuickFix fix : fixes) {
-                    builder.registerFix((IntentionAction) fix);
+                    builder.registerFix((LocalQuickFix) fix);
                 }
             }
             return result;

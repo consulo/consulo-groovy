@@ -18,10 +18,9 @@ package org.jetbrains.plugins.groovy.impl.annotator.intentions;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiModifier;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
-import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -62,7 +61,7 @@ public class CreateFieldFromUsageFix extends GrCreateFromUsageBaseFix {
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyLocalize.createFieldFromUsage(myReferenceName);
     }
 
@@ -86,7 +85,7 @@ public class CreateFieldFromUsageFix extends GrCreateFromUsageBaseFix {
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         List<PsiClass> classes = getTargetClasses();
         if (classes.isEmpty()) {
             return IntentionPreviewInfo.EMPTY;

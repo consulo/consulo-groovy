@@ -21,12 +21,10 @@ import com.intellij.java.language.psi.JavaPsiFacade;
 import com.intellij.java.language.psi.PsiModifier;
 import com.intellij.java.language.psi.PsiModifierList;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.AccessToken;
 import consulo.application.Application;
 import consulo.application.WriteAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
@@ -44,7 +42,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyFileType;
 import org.jetbrains.plugins.groovy.impl.actions.GroovyTemplatesFactory;
-import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
+import org.jetbrains.plugins.groovy.impl.intentions.base.CaretElementFix;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.impl.lang.GrCreateClassKind;
 import org.jetbrains.plugins.groovy.lang.psi.GrReferenceElement;
@@ -54,7 +52,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefini
 /**
  * @author ilyas
  */
-public abstract class CreateClassActionBase extends Intention implements SyntheticIntentionAction {
+public abstract class CreateClassActionBase extends CaretElementFix {
     private final GrCreateClassKind myType;
 
     protected final GrReferenceElement myRefElement;
@@ -66,7 +64,7 @@ public abstract class CreateClassActionBase extends Intention implements Synthet
 
     @Override
     @Nonnull
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         String referenceName = myRefElement.getReferenceName();
         return switch (getType()) {
             case TRAIT -> GroovyLocalize.createTrait(referenceName);
@@ -80,7 +78,7 @@ public abstract class CreateClassActionBase extends Intention implements Synthet
 
     @Override
     @RequiredReadAction
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return myRefElement.isValid() && ModuleUtilCore.findModuleForPsiElement(myRefElement) != null;
     }
 
@@ -174,7 +172,7 @@ public abstract class CreateClassActionBase extends Intention implements Synthet
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         String name = myRefElement.getReferenceName();
         if (name == null || !(myRefElement.getContainingFile() instanceof GroovyFileBase file)) {
             return IntentionPreviewInfo.EMPTY;

@@ -22,8 +22,10 @@ import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.document.util.TextRange;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
 import consulo.language.ast.IElementType;
 import consulo.language.codeStyle.CodeStyleManager;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -35,11 +37,14 @@ import consulo.util.lang.StringUtil;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.codeStyle.GroovyCodeStyle;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
 import org.jetbrains.plugins.groovy.impl.intentions.base.PsiElementPredicate;
 import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.lexer.TokenSets;
+
+import java.util.List;
 
 import static org.jetbrains.plugins.groovy.impl.formatter.GeeseUtil.*;
 
@@ -48,6 +53,35 @@ import static org.jetbrains.plugins.groovy.impl.formatter.GeeseUtil.*;
  */
 public class ConvertToGeeseBracesIntention extends Intention {
     private static final Logger LOG = Logger.getInstance(ConvertToGeeseBracesIntention.class);
+
+    @Override
+    public String getId() {
+        return "groovy.ConvertToGeeseBracesIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupGroovyStyle()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionConvertToGeeseBracesDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionConvertToGeeseBracesBefore(),
+            GroovyIntentionLocalize.intentionConvertToGeeseBracesAfter()
+        ));
+    }
 
     private static final PsiElementPredicate MY_PREDICATE = element -> {
         if (element.getLanguage() != GroovyFileType.GROOVY_LANGUAGE) {
@@ -73,7 +107,7 @@ public class ConvertToGeeseBracesIntention extends Intention {
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.convertToGeeseBracesIntentionName();
     }
 

@@ -15,17 +15,15 @@
  */
 package org.jetbrains.plugins.groovy.impl.dsl;
 
-import consulo.codeEditor.Editor;
 import consulo.execution.unscramble.UnscrambleService;
-import consulo.language.editor.intention.SyntheticIntentionAction;
-import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.annotation.Nonnull;
 
-public class InvestigateFix implements SyntheticIntentionAction {
+public class InvestigateFix implements LocalQuickFix {
     private final String myReason;
 
     public InvestigateFix(String reason) {
@@ -40,17 +38,17 @@ public class InvestigateFix implements SyntheticIntentionAction {
 
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return LocalizeValue.localizeTODO("View details");
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return true;
     }
 
     @Override
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
         analyzeStackTrace(project, myReason);
     }
 

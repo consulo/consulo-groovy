@@ -17,13 +17,11 @@ package org.jetbrains.plugins.groovy.impl.annotator.intentions.dynamic;
 
 import com.intellij.java.language.psi.PsiClass;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.groovy.localize.GroovyLocalize;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.LowPriorityAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
-import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -42,7 +40,7 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrRefere
 /**
  * @author Maxim.Medvedev
  */
-public class DynamicPropertyFix extends GroovyFix implements SyntheticIntentionAction, LowPriorityAction {
+public class DynamicPropertyFix extends GroovyFix implements LocalQuickFix, LowPriorityAction {
     private final GrReferenceExpression myReferenceExpression;
     private final GrArgumentLabel myArgumentLabel;
     private final PsiClass myTargetClass;
@@ -62,15 +60,8 @@ public class DynamicPropertyFix extends GroovyFix implements SyntheticIntentionA
     @Nonnull
     @Override
     @RequiredReadAction
-    public LocalizeValue getText() {
-        return GroovyLocalize.addDynamicProperty(getRefName());
-    }
-
-    @Nonnull
-    @Override
-    @RequiredReadAction
     public LocalizeValue getName() {
-        return getText();
+        return GroovyLocalize.addDynamicProperty(getRefName());
     }
 
     @Nullable
@@ -85,13 +76,13 @@ public class DynamicPropertyFix extends GroovyFix implements SyntheticIntentionA
 
     @Override
     @RequiredReadAction
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile psiFile) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return (myReferenceExpression == null || myReferenceExpression.isValid()) && (myArgumentLabel == null || myArgumentLabel.isValid());
     }
 
     @Override
     @RequiredUIAccess
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile psiFile) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
         invokeInner();
     }
 
@@ -140,14 +131,7 @@ public class DynamicPropertyFix extends GroovyFix implements SyntheticIntentionA
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
-        return createPreview();
-    }
-
-    @Nonnull
-    @Override
-    @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull ProblemDescriptor previewDescriptor) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         return createPreview();
     }
 

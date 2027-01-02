@@ -20,15 +20,10 @@ import com.intellij.java.language.psi.util.PsiFormatUtil;
 import com.intellij.java.language.psi.util.PsiFormatUtilBase;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.groovy.localize.GroovyLocalize;
-import consulo.language.editor.inspection.LocalQuickFix;
-import consulo.language.editor.inspection.LocalQuickFixAsIntentionAdapter;
-import consulo.language.editor.inspection.ProblemDescriptor;
-import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.intention.QuickFixAction;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.editor.rawHighlight.HighlightInfo;
-import consulo.language.editor.util.HighlightTypeUtil;
 import consulo.language.psi.PsiCompiledElement;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -151,20 +146,10 @@ public class GrAccessibilityChecker {
 
     @RequiredReadAction
     private void registerFixes(GrReferenceElement ref, GroovyResolveResult result, HighlightInfo info) {
-        PsiElement element = result.getElement();
-        assert element != null;
-        ProblemDescriptor descriptor = InspectionManager.getInstance(ref.getProject()).createProblemDescriptor(
-            element,
-            element,
-            "",
-            HighlightTypeUtil.convertSeverityToProblemHighlight(info.getSeverity()),
-            true,
-            LocalQuickFix.EMPTY_ARRAY
-        );
         for (GroovyFix fix : buildFixes(ref, result)) {
             QuickFixAction.registerQuickFixAction(
                 info,
-                new LocalQuickFixAsIntentionAdapter(fix, descriptor),
+                fix,
                 myDisplayKey
             );
         }

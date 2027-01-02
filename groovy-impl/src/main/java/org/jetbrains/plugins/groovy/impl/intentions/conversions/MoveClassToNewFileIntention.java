@@ -20,6 +20,9 @@ import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.groovy.impl.localize.GroovyIntentionLocalize;
+import consulo.language.Language;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.psi.PsiDirectory;
@@ -30,6 +33,8 @@ import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.util.io.FileUtil;
 import jakarta.annotation.Nonnull;
+import org.jetbrains.plugins.groovy.GroovyFileType;
+import org.jetbrains.plugins.groovy.GroovyLanguage;
 import org.jetbrains.plugins.groovy.impl.actions.GroovyTemplates;
 import org.jetbrains.plugins.groovy.impl.actions.GroovyTemplatesFactory;
 import org.jetbrains.plugins.groovy.impl.intentions.base.Intention;
@@ -40,13 +45,44 @@ import org.jetbrains.plugins.groovy.lang.lexer.GroovyTokenTypes;
 import org.jetbrains.plugins.groovy.lang.psi.GroovyFile;
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.typedef.GrTypeDefinition;
 
+import java.util.List;
+
 /**
  * @author Maxim.Medvedev
  */
 public class MoveClassToNewFileIntention extends Intention {
+    @Override
+    public String getId() {
+        return "groovy.MoveClassToNewFileIntention";
+    }
+
+    @Override
+    public Language getLanguage() {
+        return GroovyLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{GroovyIntentionLocalize.intentionGroupConversions()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return GroovyIntentionLocalize.intentionMoveClassToNewFileDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            GroovyFileType.INSTANCE,
+            GroovyIntentionLocalize.intentionMoveClassToNewFileBefore(),
+            GroovyIntentionLocalize.intentionMoveClassToNewFileAfter()
+        ));
+    }
+
     @Nonnull
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return GroovyIntentionLocalize.moveClassToNewFileIntentionName();
     }
 
@@ -64,7 +100,7 @@ public class MoveClassToNewFileIntention extends Intention {
             if (dir.findFile(newFileName) != null) {
                 if (!Application.get().isUnitTestMode()) {
                     LocalizeValue message = GroovyIntentionLocalize.fileExists(newFileName, dir.getName());
-                    CommonRefactoringUtil.showErrorHint(project, editor, message, getText(), null);
+                    CommonRefactoringUtil.showErrorHint(project, editor, message, getName(), null);
                 }
                 return;
             }
@@ -100,7 +136,7 @@ public class MoveClassToNewFileIntention extends Intention {
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    protected IntentionPreviewInfo generatePreview(IntentionContext previewContext) {
         return IntentionPreviewInfo.EMPTY;
     }
 }

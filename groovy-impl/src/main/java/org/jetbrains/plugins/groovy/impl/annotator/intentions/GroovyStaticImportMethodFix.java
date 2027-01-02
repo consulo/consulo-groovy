@@ -30,7 +30,8 @@ import consulo.dataContext.DataContext;
 import consulo.ide.impl.ui.impl.PopupChooserBuilder;
 import consulo.java.analysis.impl.localize.JavaQuickFixLocalize;
 import consulo.language.editor.FileModificationService;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.psi.PsiFile;
@@ -52,15 +53,15 @@ import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrMethod
 import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrReferenceExpression;
 import org.jetbrains.plugins.groovy.lang.psi.util.PsiUtil;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import javax.swing.*;
 
 /**
  * @author Maxim.Medvedev
  */
-public class GroovyStaticImportMethodFix implements SyntheticIntentionAction {
+public class GroovyStaticImportMethodFix implements LocalQuickFix {
     private final SmartPsiElementPointer<GrMethodCall> myMethodCall;
     private List<PsiMethod> myCandidates = null;
 
@@ -72,7 +73,7 @@ public class GroovyStaticImportMethodFix implements SyntheticIntentionAction {
     @Nonnull
     @Override
     @RequiredReadAction
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         String text = "Static Import Method";
         if (getCandidates().size() == 1) {
             int options = PsiFormatUtil.SHOW_NAME | PsiFormatUtil.SHOW_CONTAINING_CLASS | PsiFormatUtil.SHOW_FQ_NAME;
@@ -92,7 +93,8 @@ public class GroovyStaticImportMethodFix implements SyntheticIntentionAction {
 
     @Override
     @RequiredReadAction
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
+        PsiFile file = descriptor.getFile();
         myCandidates = null;
         return myMethodCall != null
             && myMethodCall.getElement() != null
@@ -147,7 +149,9 @@ public class GroovyStaticImportMethodFix implements SyntheticIntentionAction {
 
     @Override
     @RequiredUIAccess
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
+        PsiFile file = descriptor.getFile();
         if (!FileModificationService.getInstance().prepareFileForWrite(file)) {
             return;
         }
@@ -171,7 +175,7 @@ public class GroovyStaticImportMethodFix implements SyntheticIntentionAction {
                     getMethodExpression(element).bindToElementViaStaticImport(toImport);
                 }
             }),
-            getText().get(),
+            getName().get(),
             this
         );
     }
@@ -212,7 +216,8 @@ public class GroovyStaticImportMethodFix implements SyntheticIntentionAction {
     @Nonnull
     @Override
     @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+        PsiFile psiFile = previewDescriptor.getFile();
         GrMethodCall call = myMethodCall.getElement();
         if (call == null || call.getContainingFile() != IntentionPreviewUtils.getOriginalFile(psiFile)) {
             return IntentionPreviewInfo.EMPTY;
